@@ -109,7 +109,10 @@ fn cli_compile_builds_valid_docx_end_to_end_from_minimal_fixture() {
     let mut doc_xml = String::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .expect("nome inválido no pacote DOCX")
+            .into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
         assert_xml_valid(&name, &buf);
@@ -179,7 +182,10 @@ fn cli_compile_embeds_tikz_as_svg_blip_plus_png_fallback_with_valid_xml() {
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .expect("nome inválido no pacote DOCX")
+            .into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
 
@@ -251,7 +257,10 @@ fn cli_compile_academic_full_fixture_validates_all_counters_theorems_and_bibtex(
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .expect("nome inválido no pacote DOCX")
+            .into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
 
@@ -382,7 +391,10 @@ fn cli_templates_abnt_and_ieee_compile_advanced_align_and_vmerge_tables() {
         let mut styles_xml = String::new();
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i).unwrap();
-            let name = entry.name().to_string();
+            let name = entry
+                .name()
+                .expect("nome inválido no pacote DOCX")
+                .into_owned();
             let mut buf = Vec::new();
             entry.read_to_end(&mut buf).unwrap();
             if name.ends_with(".xml") || name.ends_with(".rels") {
