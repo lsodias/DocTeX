@@ -27,7 +27,7 @@ jobs:
       run:
         working-directory: core
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
       - name: Selecionar Rust estável
@@ -46,8 +46,11 @@ jobs:
       - name: Instalar TeX Live, Pandoc e xmllint
         if: runner.os == 'Linux'
         run: |
+          # O Pandoc 3.1.3 do Ubuntu perde rótulos de equações nos exemplos.
+          curl --fail --location --retry 3 -o pandoc.deb https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-1-amd64.deb
+          echo 'dedb81f20345b76d7168ba551d90abceb707977fece789a79874094fe3833915  pandoc.deb' | sha256sum --check
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-pictures lmodern dvisvgm pandoc libxml2-utils
+          sudo apt-get install -y --no-install-recommends texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-pictures lmodern dvisvgm ./pandoc.deb libxml2-utils
       - name: Verificar ferramentas e compilar o exemplo mínimo
         if: runner.os == 'Linux'
         run: bash ../scripts/doctor.sh
