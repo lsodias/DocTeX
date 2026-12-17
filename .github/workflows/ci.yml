@@ -1,0 +1,56 @@
+name: DocTeX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doctex-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Testes • ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Selecionar Rust estável
+        run: rustup default stable
+
+      - name: Compilar todos os módulos e testes
+        run: cargo test --workspace --locked --no-run
+
+      - name: Validar o esquema e os identificadores do documento
+        if: runner.os != 'Linux'
+        run: cargo test --locked -p tex2docx-ir
+      - name: Testar a leitura de arquivos AUX, BBL e LOG
+        if: runner.os != 'Linux'
+        run: cargo test --locked -p tex2docx-tex-runner --test runner_and_parsers parser_
+
+      - name: Instalar TeX Live, Pandoc e xmllint
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-pictures lmodern dvisvgm pandoc libxml2-utils
+      - name: Verificar ferramentas e compilar o exemplo mínimo
+        if: runner.os == 'Linux'
+        run: bash ../scripts/doctor.sh
+      - name: Executar a suíte completa de conversão LaTeX para DOCX
+        if: runner.os == 'Linux'
+        run: cargo test --workspace --locked --no-fail-fast
