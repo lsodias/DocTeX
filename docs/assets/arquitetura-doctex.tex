@@ -1,0 +1,130 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+
+\definecolor{bgslate}{HTML}{F8FAFC}
+\definecolor{bordergray}{HTML}{CBD5E1}
+\definecolor{navy}{HTML}{0F172A}
+\definecolor{bluefill}{HTML}{EFF6FF}
+\definecolor{blueborder}{HTML}{2563EB}
+\definecolor{tealfill}{HTML}{ECFDF5}
+\definecolor{tealborder}{HTML}{059669}
+\definecolor{amberfill}{HTML}{FFFBEB}
+\definecolor{amberborder}{HTML}{D97706}
+\definecolor{purplefill}{HTML}{F5F3FF}
+\definecolor{purpleborder}{HTML}{7C3AED}
+\definecolor{slatefill}{HTML}{F1F5F9}
+\definecolor{slateborder}{HTML}{475569}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily,
+  node distance=0.85cm and 0.9cm,
+  >=Stealth,
+  box/.style={
+    rectangle, rounded corners=5pt, draw=#1, line width=1pt,
+    fill=#1!8, text=navy, align=center,
+    minimum width=3.1cm, minimum height=1.15cm, inner sep=6pt
+  },
+  smallbox/.style={
+    rectangle, rounded corners=4pt, draw=#1, line width=0.9pt,
+    fill=#1!10, text=navy, align=center,
+    minimum width=3.35cm, minimum height=1.0cm, inner sep=6pt,
+    font=\sffamily\small
+  },
+  arrow/.style={->, line width=1.1pt, draw=slateborder},
+  darrow/.style={->, line width=0.9pt, dashed, draw=slateborder},
+  badge/.style={font=\sffamily\scriptsize\bfseries, text=#1}
+]
+
+% Entrada
+\node[box=slateborder, fill=slatefill, minimum width=2.5cm] (input) {
+  \textbf{Projeto LaTeX}\\[2pt]
+  \scriptsize\texttt{.tex} $\cdot$ \texttt{.bib} $\cdot$ figuras
+};
+
+% Coluna 1: Motores paralelos de extração
+\node[smallbox=blueborder, right=1.0cm of input, yshift=1.65cm] (texrunner) {
+  \textbf{1. tex-runner}\\[1pt]
+  \scriptsize LuaLaTeX isolado (\texttt{.aux}, \texttt{.bbl},\\[-1pt]
+  \scriptsize margens, fontes, páginas)
+};
+
+\node[smallbox=tealborder, right=1.0cm of input] (frontend) {
+  \textbf{2. frontend-tex}\\[1pt]
+  \scriptsize Pré-processador + Pandoc AST\\[-1pt]
+  \scriptsize + reconciliação de floats
+};
+
+\node[smallbox=amberborder, right=1.0cm of input, yshift=-1.65cm] (graphics) {
+  \textbf{3. graphics}\\[1pt]
+  \scriptsize TikZ $\to$ \texttt{dvisvgm} (SVG)\\[-1pt]
+  \scriptsize + fallback PNG 4$\times$ (\texttt{resvg})
+};
+
+% Coluna 2: IR Canônica
+\node[box=purpleborder, fill=purplefill, right=1.05cm of frontend, minimum width=3.05cm, minimum height=1.65cm] (ir) {
+  \textbf{IR Canônica v1}\\[2pt]
+  \scriptsize Contrato JSON Schema\\[-1pt]
+  \scriptsize Semântica + Bookmarks\\[-1pt]
+  \scriptsize + Layout + Diagnósticos
+};
+
+% Coluna 3: Emissores
+\node[smallbox=blueborder, right=1.05cm of ir, yshift=1.0cm] (math) {
+  \textbf{4. math-omml}\\[1pt]
+  \scriptsize LaTeX Math $\to$ OMML\\[-1pt]
+  \scriptsize (100\% editável no Word)
+};
+
+\node[smallbox=tealborder, right=1.05cm of ir, yshift=-1.0cm] (ooxml) {
+  \textbf{5. ooxml-emitter}\\[1pt]
+  \scriptsize OPC XML + \texttt{SEQ/REF} (\texttt{F9})\\[-1pt]
+  \scriptsize + \texttt{svgBlip} + Fontes CMU
+};
+
+% Saída
+\node[box=tealborder, fill=tealfill, right=1.0cm of ir, xshift=4.45cm, minimum width=2.6cm] (output) {
+  \textbf{Saída \texttt{.docx}}\\[2pt]
+  \scriptsize Fidelidade 1:1 ao PDF\\[-1pt]
+  \scriptsize + \texttt{report.json}
+};
+
+% Grupo Core Rust
+\begin{scope}[on background layer]
+  \node[rectangle, rounded corners=8pt, draw=bordergray, line width=0.9pt, fill=bgslate,
+        fit=(texrunner)(frontend)(graphics)(ir)(math)(ooxml),
+        inner xsep=14pt, inner ysep=18pt] (corebox) {};
+  \node[anchor=north west, font=\sffamily\footnotesize\bfseries, text=slateborder, xshift=8pt, yshift=-3pt]
+        at (corebox.north west) {Núcleo Compilador DocTeX em Rust (7 crates $\cdot$ 35 testes automatizados)};
+\end{scope}
+
+% Camada de interface (centralizada sob corebox)
+\node[rectangle, rounded corners=5pt, draw=purpleborder, dashed, line width=0.9pt,
+      fill=purplefill!60, text=navy, align=center,
+      minimum width=12.2cm, minimum height=0.85cm,
+      below=0.8cm of corebox] (ui) {
+  \textbf{Interfaces:} \quad
+  \textbf{CLI Rust} (\texttt{doctex} --- pronto) \quad $\vert$ \quad
+  \textbf{App Desktop Tauri v2} (macOS / Windows / Linux --- Fase 3)
+};
+
+% Setas
+\draw[arrow] (input.east) -- ++(0.35,0) |- (texrunner.west);
+\draw[arrow] (input.east) -- (frontend.west);
+\draw[arrow] (input.east) -- ++(0.35,0) |- (graphics.west);
+
+\draw[arrow] (texrunner.east) -- ++(0.35,0) |- ($(ir.west)+(0,0.35)$);
+\draw[arrow] (frontend.east) -- (ir.west);
+\draw[arrow] (graphics.east) -- ++(0.35,0) |- ($(ir.west)-(0,0.35)$);
+
+\draw[arrow] ($(ir.east)+(0,0.3)$) -- ++(0.35,0) |- (math.west);
+\draw[arrow] ($(ir.east)-(0,0.3)$) -- ++(0.35,0) |- (ooxml.west);
+\draw[arrow] (math.south) -- (ooxml.north);
+
+\draw[arrow] (ooxml.east) -- ++(0.3,0) |- (output.west);
+\draw[darrow] (ui.north) -- (corebox.south);
+
+\end{tikzpicture}
+\end{document}

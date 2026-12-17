@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://doctex.local/schemas/ir-v1.schema.json",
+  "title": "DocTeX Canonical Intermediate Representation (IR v1)",
+  "description": "Contrato de dados canônico entre os frontends de compilação/análise LaTeX e o Emissor Unificado OOXML (.docx).",
+  "type": "object",
+  "required": ["schema_version", "metadata", "blocks", "labels", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+        "subtitle": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "affiliation": { "type": "string" },
+              "email": { "type": "string" }
+            }
+          }
+        },
+        "date": { "type": "string" },
+        "language": { "type": "string", "default": "pt-BR" },
+        "abstract": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+        "keywords": { "type": "array", "items": { "type": "string" } },
+        "document_class": { "type": "string" },
+        "layout": { "$ref": "#/$defs/layout_metadata" }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/block" }
+    },
+    "labels": {
+      "description": "Tabela de símbolos extraída do .aux oficial (ground truth) mapeando chaves \\label{...}.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/label_entry" }
+    },
+    "bibliography": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "content"],
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "content": { "type": "array", "items": { "$ref": "#/$defs/inline" } }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    }
+  },
+  "$defs": {
+    "layout_metadata": {
+      "description": "Parâmetros reais de geometria, tipografia e rótulos extraídos dos registradores do LuaLaTeX.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "paper_width_pt": { "type": "number", "minimum": 72 },
+        "paper_height_pt": { "type": "number", "minimum": 72 },
+        "text_width_pt": { "type": "number", "minimum": 72 },
+        "text_height_pt": { "type": "number", "minimum": 72 },
+        "margin_left_pt": { "type": "number", "minimum": 0 },
+        "margin_right_pt": { "type": "number", "minimum": 0 },
+        "margin_top_pt": { "type": "number", "minimum": 0 },
+        "margin_bottom_pt": { "type": "number", "minimum": 0 },
+        "parindent_pt": { "type": "number", "minimum": 0 },
+        "font_size_pt": { "type": "number", "minimum": 6 },
+        "font_family": { "type": "string" },
+        "two_column": { "type": "boolean", "default": false },
+        "abstract_name": { "type": "string" },
+        "figure_name": { "type": "string" },
+        "table_name": { "type": "string" },
+        "references_name": { "type": "string" }
+      }
+    },
+    "source_span": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "label_entry": {
+      "type": "object",
+      "required": ["bookmark_id", "kind", "resolved_number"],
+      "properties": {
+        "bookmark_id": {
+          "type": "string",
+          "description": "Identificador determinístico compatível com w:bookmarkStart no Word (<= 40 chars, alfanumérico/_)."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["section", "equation", "figure", "table", "theorem", "listing", "footnote", "other"]
+        },
+        "counter_name": {
+          "type": "string",
+          "description": "Nome da sequência SEQ no Word (ex.: Equation, Figure, Table, Theorem)."
+        },
+        "resolved_number": {
+          "type": "string",
+          "description": "Número exato calculado pelo motor TeX no arquivo .aux (ex.: '2.1', '3', 'A.2')."
+        },
+        "resolved_page": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Número de página exato gravado pelo motor TeX no arquivo .aux (usado para reconciliar floats)."
+        },
+        "title": { "type": "string" }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["severity", "code", "message"],
+      "properties": {
+        "severity": { "type": "string", "enum": ["info", "warning", "error"] },
+        "code": { "type": "string" },
+        "message": { "type": "string" },
+        "suggestion": { "type": "string" },
+        "span": { "$ref": "#/$defs/source_span" }
+      }
+    },
+    "block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "level", "content"],
+          "properties": {
+            "type": { "const": "heading" },
+            "level": { "type": "integer", "minimum": 1, "maximum": 6 },
+            "numbered": { "type": "boolean", "default": true },
+            "label": { "type": "string" },
+            "content": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "content"],
+          "properties": {
+            "type": { "const": "paragraph" },
+            "style": { "type": "string" },
+            "content": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "latex"],
+          "properties": {
+            "type": { "const": "math_block" },
+            "environment": { "type": "string", "description": "Ex.: equation, align, gather, multline." },
+            "latex": { "type": "string" },
+            "mathml": { "type": "string", "description": "Presentation MathML opcional (via LaTeXML/luamml)." },
+            "numbered": { "type": "boolean", "default": true },
+            "label": { "type": "string" },
+            "resolved_number": { "type": "string" },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "ordered", "items"],
+          "properties": {
+            "type": { "const": "list" },
+            "ordered": { "type": "boolean" },
+            "items": {
+              "type": "array",
+              "items": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+            },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "rows"],
+          "properties": {
+            "type": { "const": "table" },
+            "label": { "type": "string" },
+            "caption": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+            "booktabs": { "type": "boolean", "default": false },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["cells"],
+                "properties": {
+                  "is_header": { "type": "boolean", "default": false },
+                  "cells": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["blocks"],
+                      "properties": {
+                        "colspan": { "type": "integer", "minimum": 1, "default": 1 },
+                        "rowspan": { "type": "integer", "minimum": 1, "default": 1 },
+                        "align": { "type": "string", "enum": ["left", "center", "right"], "default": "left" },
+                        "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "assets"],
+          "properties": {
+            "type": { "const": "figure" },
+            "label": { "type": "string" },
+            "caption": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+            "width_fraction": { "type": "number", "minimum": 0.05, "maximum": 1.0 },
+            "assets": {
+              "type": "object",
+              "required": ["fallback_png_path"],
+              "properties": {
+                "svg_path": { "type": "string", "description": "Caminho do vetor SVG (usado em asvg:svgBlip)." },
+                "fallback_png_path": { "type": "string", "description": "Caminho do PNG 2x obrigatório para compatibilidade Word." },
+                "width_pt": { "type": "number" },
+                "height_pt": { "type": "number" }
+              }
+            },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "kind", "body"],
+          "properties": {
+            "type": { "const": "theorem" },
+            "kind": { "type": "string", "description": "Ex.: Theorem, Lemma, Proposition, Definition, Proof." },
+            "title": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+            "numbered": { "type": "boolean", "default": true },
+            "label": { "type": "string" },
+            "body": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "code"],
+          "properties": {
+            "type": { "const": "code_block" },
+            "language": { "type": "string" },
+            "code": { "type": "string" },
+            "caption": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+            "label": { "type": "string" },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        }
+      ]
+    },
+    "inline": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "text"],
+          "properties": {
+            "type": { "const": "text" },
+            "text": { "type": "string" },
+            "marks": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["bold", "italic", "underline", "code", "superscript", "subscript", "smallcaps"] }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "latex"],
+          "properties": {
+            "type": { "const": "math_inline" },
+            "latex": { "type": "string" },
+            "mathml": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "target_label", "ref_kind"],
+          "properties": {
+            "type": { "const": "cross_ref" },
+            "target_label": { "type": "string" },
+            "ref_kind": { "type": "string", "enum": ["ref", "eqref", "autoref", "cref", "pageref"] },
+            "fallback_text": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "keys"],
+          "properties": {
+            "type": { "const": "citation" },
+            "keys": { "type": "array", "items": { "type": "string" } },
+            "rendered_text": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "url", "content"],
+          "properties": {
+            "type": { "const": "link" },
+            "url": { "type": "string" },
+            "content": { "type": "array", "items": { "$ref": "#/$defs/inline" } }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "blocks"],
+          "properties": {
+            "type": { "const": "footnote" },
+            "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+          }
+        }
+      ]
+    }
+  }
+}

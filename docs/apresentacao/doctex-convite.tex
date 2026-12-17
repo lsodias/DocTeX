@@ -1,0 +1,97 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs,array}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+
+\title{DocTeX --- Compilador Open-Source de LaTeX para Word (.docx)}
+\author{Documento de Apresentação e Convite para Colaboração}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+O \textbf{DocTeX} (\texttt{doctex}) é um compilador gratuito, open-source e multiplataforma (macOS, Windows e Linux) escrito em Rust que traduz código-fonte \texttt{.tex} diretamente para \texttt{.docx} editável no Microsoft Word --- sem passar por conversão de PDF. O foco é fidelidade visual e editorial 1:1 tanto para artigos científicos quanto para relatórios corporativos e técnicos.
+\end{abstract}
+
+\section{Onde Estamos Hoje}
+
+O núcleo do compilador já está operacional em um workspace Rust modular com 7 crates, 35 testes automatizados aprovados (0 avisos no \texttt{clippy}) e 4 documentos-referência validados lado a lado contra seus PDFs originais no Microsoft Word. A Tabela~\ref{tab:status} resume os módulos entregues.
+
+\begin{table}[ht]
+  \centering
+  \caption{Estado atual dos módulos do núcleo \textbf{DocTeX}.}\label{tab:status}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{8.2cm}l}
+    \toprule
+    Módulo (Crate Rust) & Responsabilidade Principal & Status \\
+    \midrule
+    \texttt{core/ir} & Contrato IR Canônica v1 (JSON Schema + bookmarks) & Validado \\
+    \texttt{core/tex-runner} & LuaLaTeX isolado (\texttt{.aux}, \texttt{.bbl}, margens, páginas) & Validado \\
+    \texttt{core/graphics} & TikZ em paralelo para SVG vetorial + PNG 4$\times$ (\texttt{resvg}) & Validado \\
+    \texttt{core/frontend-tex} & Pré-processador, Pandoc AST e reconciliação de floats & Validado \\
+    \texttt{core/math-omml} & Tradutor LaTeX Math para OMML editável no Word & Validado \\
+    \texttt{core/ooxml-emitter} & Pacote OPC \texttt{.docx}, \texttt{SEQ/REF} (\texttt{F9}), \texttt{align}, \texttt{booktabs} & Validado \\
+    \texttt{core/cli} & CLI \texttt{doctex} + normalizador OpenType de fontes CMU & Validado \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{Principais marcos técnicos já resolvidos:}
+\begin{itemize}
+  \item \textbf{Fidelidade tipográfica 1:1:} instalação e normalização OpenType automática das fontes \textit{Computer Modern Unicode} (\texttt{CMU Serif}, \texttt{CMU Typewriter Text} e \texttt{Latin Modern Math}) para reconhecimento nativo no Word.
+  \item \textbf{Equações nativas e dinâmicas:} matemática inline e display em OMML editável, sistemas \texttt{align} alinhados pelo \texttt{\&}, campos \texttt{SEQ}/\texttt{Bookmark}/\texttt{REF} atualizáveis com \texttt{F9} e bibliografia BibTeX/Biber.
+  \item \textbf{Layout fiel ao TeX:} geometria A4/margens lidas direto do \texttt{LuaLaTeX}, gráficos TikZ vetoriais (\texttt{asvg:svgBlip}), reconciliação automática de floats via páginas do \texttt{.aux} e tabelas \texttt{booktabs} com \texttt{multicolumn}/\texttt{multirow}.
+\end{itemize}
+
+\section{Arquitetura do Compilador}
+
+Em vez de tentar reimplementar o motor TeX do zero ou raspar PDFs, o \textbf{DocTeX} usa uma \textbf{arquitetura híbrida em 5 estágios} centrada em uma Representação Intermediária Canônica (\texttt{IR v1}), ilustrada na Figura~\ref{fig:arquitetura}. O motor \texttt{LuaLaTeX} atua como fonte de verdade (\textit{ground truth}) para numeração, bibliografia, geometria e quebras de floats, enquanto o núcleo Rust traduz estrutura, matemática e vetores diretamente para OOXML limpo.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.98\textwidth]{assets/arquitetura-doctex.png}
+  \caption{Arquitetura híbrida do compilador \textbf{DocTeX} (núcleo em Rust + interfaces CLI e Desktop).}\label{fig:arquitetura}
+\end{figure}
+
+\section{O Que Falta Desenvolver}
+
+O núcleo básico está validado; as próximas entregas expandem a cobertura para relatórios empresariais complexos, testes em escala e o aplicativo desktop. A Tabela~\ref{tab:roadmap} organiza as frentes abertas --- desenhadas para permitir trabalho paralelo sem conflitos entre colaboradores.
+
+\begin{table}[ht]
+  \centering
+  \caption{Roadmap restante e frentes abertas para colaboração no \textbf{DocTeX}.}\label{tab:roadmap}
+  \begin{tabular}{l>{\raggedright\arraybackslash}p{7.6cm}l}
+    \toprule
+    Etapa & Entregáveis Principais & Stack / Foco \\
+    \midrule
+    2.4 --- Relatórios \& Macros & \texttt{trait TexFrontend}, \texttt{\textbackslash newcommand}, \texttt{\textbackslash chapter}, TOC, \texttt{fancyhdr}, cores, \texttt{longtable}, \texttt{pgfplots}, figuras \texttt{.pdf} & Rust (Frontend/OOXML) \\
+    2.5 --- TinyTeX \& CTAN & Instalação automática do TinyTeX e pacotes faltantes & Rust + Scripts \\
+    3.1 --- Corpus \& QA & Validador automático em lote (.aux vs. .docx vs. PDF) & Rust / Python CI \\
+    3.2 --- App Desktop & Interface nativa drag-and-drop com pré-visualização & Tauri v2 + TypeScript \\
+    3.3 --- Distribuição & Instaladores \texttt{.dmg} (macOS), \texttt{.msi} (Win) e \texttt{.AppImage} & CI/CD Multiplataforma \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Sugestão de Interface Desktop (Fase 3)}
+
+Para tornar o compilador acessível a pesquisadores, engenheiros e equipes corporativas sem linha de comando, planejamos um aplicativo leve em \textbf{Tauri v2} (conectado diretamente à biblioteca Rust, gerando binários de poucos megabytes). A Figura~\ref{fig:ui} apresenta o conceito proposto de interface.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.92\textwidth]{assets/ui-mockup-doctex.png}
+  \caption{Proposta de interface desktop multiplataforma (\textbf{DocTeX} em Tauri v2).}\label{fig:ui}
+\end{figure}
+
+\textbf{Fluxo pensado para a interface:}
+\begin{itemize}
+  \item \textbf{Simplicidade imediata:} arrastar e soltar o arquivo \texttt{.tex} (ou pasta do projeto) com verificação automática no topo de \texttt{LuaLaTeX} e fontes \texttt{CMU}.
+  \item \textbf{Transparência de compilação:} barra das 5 etapas em tempo real, pré-visualização comparativa lado a lado (PDF vs. Word) e painel clicável de diagnósticos apontando arquivo e linha.
+  \item \textbf{Flexibilidade de saída:} alternância com 1 clique entre fidelidade 1:1 ao PDF, perfis prontos (ABNT, IEEE) ou um template \texttt{.docx} personalizado da empresa.
+\end{itemize}
+
+\end{document}

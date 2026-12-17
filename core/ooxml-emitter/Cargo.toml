@@ -1,0 +1,12 @@
+[package]
+name = "tex2docx-ooxml-emitter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Emissor OOXML (.docx) de alta fidelidade a partir da IR Canônica (OMML, SEQ/Bookmarks/REF, tabelas booktabs)."
+
+[dependencies]
+tex2docx-ir = { path = "../ir" }
+tex2docx-math-omml = { path = "../math-omml" }
+zip.workspace = true

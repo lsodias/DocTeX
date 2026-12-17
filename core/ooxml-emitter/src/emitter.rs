@@ -1,0 +1,192 @@
+//! Empacotador OPC/ZIP para emissão final de arquivos `.docx` com suporte a perfis e templates externos.
+
+use crate::document_xml::build_document_xml;
+use crate::parts::{
+    content_types_xml, document_rels_xml, font_table_xml, footer_page_number_xml, footnotes_xml,
+    numbering_xml, root_rels_xml, settings_xml,
+};
+use crate::template::{ResolvedTemplate, StyleProfile};
+use std::fmt;
+use std::fs::{self, File};
+use std::io::{self, Cursor, Write};
+use std::path::{Path, PathBuf};
+use tex2docx_ir::{Diagnostic, Document, ValidationError, validate_document};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
+
+/// Configuração do Emissor OOXML.
+#[derive(Debug, Clone, Default)]
+pub struct EmitConfig {
+    /// Perfil tipográfico explícito (`--profile`). Quando `None` (padrão), replica 1:1 o layout do `.tex`.
+    pub profile: Option<StyleProfile>,
+    /// Caminho opcional para um `.docx` de referência (`--template`).
+    pub template_path: Option<PathBuf>,
+}
+
+/// Resultado da emissão de um `.docx`.
+#[derive(Debug, Clone)]
+pub struct EmitResult {
+    pub bytes: Vec<u8>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Erros de emissão OOXML.
+#[derive(Debug)]
+pub enum EmitError {
+    InvalidIr(Vec<ValidationError>),
+    TemplateLoad(String),
+    Io(io::Error),
+    Zip(zip::result::ZipError),
+}
+
+impl fmt::Display for EmitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidIr(errs) => {
+                let joined = errs
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                write!(f, "IR inválida para emissão OOXML: {joined}")
+            }
+            Self::TemplateLoad(msg) => write!(f, "erro ao carregar template .docx: {msg}"),
+            Self::Io(e) => write!(f, "erro de E/S ao gravar .docx: {e}"),
+            Self::Zip(e) => write!(f, "erro ao empacotar ZIP .docx: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for EmitError {}
+
+impl From<io::Error> for EmitError {
+    fn from(value: io::Error) -> Self {
+        Self::Io(value)
+    }
+}
+
+impl From<zip::result::ZipError> for EmitError {
+    fn from(value: zip::result::ZipError) -> Self {
+        Self::Zip(value)
+    }
+}
+
+/// Emite um `.docx` em memória usando o perfil padrão acadêmico.
+pub fn emit_docx_bytes(doc: &Document) -> Result<EmitResult, EmitError> {
+    emit_docx_bytes_with_config(doc, &EmitConfig::default())
+}
+
+/// Emite um `.docx` em memória aplicando um perfil editorial ou template `.docx` externo.
+pub fn emit_docx_bytes_with_config(
+    doc: &Document,
+    config: &EmitConfig,
+) -> Result<EmitResult, EmitError> {
+    validate_document(doc).map_err(EmitError::InvalidIr)?;
+
+    let resolved_template = match (&config.template_path, config.profile) {
+        (Some(path), _) => {
+            ResolvedTemplate::from_docx_file(path).map_err(EmitError::TemplateLoad)?
+        }
+        (None, Some(prof)) => ResolvedTemplate::from_profile(prof),
+        (None, None) => ResolvedTemplate::from_tex_layout(doc.metadata.layout.as_ref()),
+    };
+
+    let built = build_document_xml(doc, &resolved_template);
+
+    let cursor = Cursor::new(Vec::new());
+    let mut zip = ZipWriter::new(cursor);
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+    write_entry(&mut zip, "[Content_Types].xml", &content_types_xml(), opts)?;
+    write_entry(&mut zip, "_rels/.rels", &root_rels_xml(), opts)?;
+    write_entry(
+        &mut zip,
+        "word/_rels/document.xml.rels",
+        &document_rels_xml(&built.hyperlinks, &built.media_assets),
+        opts,
+    )?;
+    write_entry(
+        &mut zip,
+        "word/styles.xml",
+        &resolved_template.styles_xml,
+        opts,
+    )?;
+    write_entry(&mut zip, "word/numbering.xml", &numbering_xml(), opts)?;
+    write_entry(
+        &mut zip,
+        "word/settings.xml",
+        &settings_xml(&resolved_template.math_font),
+        opts,
+    )?;
+    write_entry(
+        &mut zip,
+        "word/footnotes.xml",
+        &footnotes_xml(&built.footnotes),
+        opts,
+    )?;
+    write_entry(
+        &mut zip,
+        "word/footer1.xml",
+        &footer_page_number_xml(
+            &resolved_template.body_font,
+            resolved_template.body_font_size_hp,
+        ),
+        opts,
+    )?;
+    write_entry(
+        &mut zip,
+        "word/fontTable.xml",
+        &font_table_xml(
+            &resolved_template.body_font,
+            &resolved_template.mono_font,
+            &resolved_template.math_font,
+        ),
+        opts,
+    )?;
+    write_entry(&mut zip, "word/document.xml", &built.document_xml, opts)?;
+
+    for asset in &built.media_assets {
+        let zip_path = format!("word/{}", asset.target_in_word);
+        zip.start_file(&zip_path, opts)?;
+        zip.write_all(&asset.bytes)?;
+    }
+
+    let finished = zip.finish()?;
+    Ok(EmitResult {
+        bytes: finished.into_inner(),
+        diagnostics: built.diagnostics,
+    })
+}
+
+/// Emite e grava um `.docx` com o perfil padrão.
+pub fn emit_docx_to_file(doc: &Document, output_path: &Path) -> Result<EmitResult, EmitError> {
+    emit_docx_to_file_with_config(doc, output_path, &EmitConfig::default())
+}
+
+/// Emite e grava um `.docx` aplicando perfil ou template `.docx` externo.
+pub fn emit_docx_to_file_with_config(
+    doc: &Document,
+    output_path: &Path,
+    config: &EmitConfig,
+) -> Result<EmitResult, EmitError> {
+    let result = emit_docx_bytes_with_config(doc, config)?;
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let mut file = File::create(output_path)?;
+    file.write_all(&result.bytes)?;
+    Ok(result)
+}
+
+fn write_entry(
+    zip: &mut ZipWriter<Cursor<Vec<u8>>>,
+    name: &str,
+    content: &str,
+    opts: SimpleFileOptions,
+) -> Result<(), EmitError> {
+    zip.start_file(name, opts)?;
+    zip.write_all(content.as_bytes())?;
+    Ok(())
+}

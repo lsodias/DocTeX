@@ -1,0 +1,49 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+
+\title{Documento de Teste Mínimo -- Compilador LaTeX para DOCX}
+\author{Equipe tex2docx}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Este documento serve como fixture inicial da Fase 1 para validar estrutura hierárquica,
+matemática inline e display em \textbf{OMML}, referências cruzadas resolvidas via arquivo \texttt{.aux}
+e tabelas simples.
+\end{abstract}
+
+\section{Introdução}\label{sec:intro}
+
+A conversão fiel de \LaTeX{} para \texttt{.docx} exige preservar tanto expressões inline,
+como $E = mc^2$ e $\alpha + \beta = \gamma$, quanto equações numeradas com referência cruzada.
+
+\section{Equações e Referências}\label{sec:math}
+
+Considere a integral gaussiana apresentada na Equação~\eqref{eq:gauss}:
+
+\begin{equation}\label{eq:gauss}
+  \int_{-\infty}^{+\infty} e^{-x^2}\,dx = \sqrt{\pi}.
+\end{equation}
+
+Conforme discutido na Seção~\ref{sec:intro} e formalizado em~\eqref{eq:gauss},
+a Tabela~\ref{tab:resumo} \textbf{resume os elementos testados nesta fixture}.
+
+\begin{table}[ht]
+  \centering
+  \caption{Elementos verificados na fixture mínima.}\label{tab:resumo}
+  \begin{tabular}{lcc}
+    \toprule
+    Elemento & Fase & Status Esperado \\
+    \midrule
+    Equações OMML & Fase 1 & Editável no Word \\
+    Campos SEQ/REF & Fase 2 & Atualizável com F9 \\
+    Gráficos TikZ (SVG+PNG) & Fase 2 & Nitidez vetorial \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}

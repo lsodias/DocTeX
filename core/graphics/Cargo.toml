@@ -1,0 +1,12 @@
+[package]
+name = "tex2docx-graphics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Externalização e vetorização de gráficos TikZ/PGFPlots/tikz-cd (standalone + dvisvgm --no-fonts -> SVG + PNG 2x via resvg)."
+
+[dependencies]
+tex2docx-ir = { path = "../ir" }
+tex2docx-tex-runner = { path = "../tex-runner" }
+resvg.workspace = true

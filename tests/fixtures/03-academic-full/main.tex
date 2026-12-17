@@ -1,0 +1,95 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\newtheorem{theorem}{Teorema}
+
+\title{Artigo Científico Completo -- Validação de Teoremas, BibTeX e Campos Dinâmicos}
+\author{Equipe tex2docx}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Esta fixture valida a Etapa 2.2 de ponta a ponta: múltiplas equações numeradas, teoremas
+\texttt{amsthm}, figura vetorial TikZ, tabela \texttt{booktabs}, bibliografia resolvida via
+BibTeX (\texttt{.bib} $\to$ \texttt{.bbl} $\to$ \texttt{.aux}) e atualização dinâmica de
+campos (\texttt{F9}) no Microsoft Word.
+\end{abstract}
+
+\section{Fundamentação}\label{sec:fund}
+
+Desde a criação do sistema de composição tipográfica por Knuth~\cite{knuth1984} e da camada
+de macros de Lamport~\cite{lamport1994}, o ecossistema evoluiu até o suporte moderno a PDF
+etiquetado~\cite{fischer2025}. Para um panorama conjunto, veja~\cite{knuth1984,lamport1994}.
+
+\section{Teoremas e Múltiplas Equações}\label{sec:teoremas}
+
+\begin{theorem}[Identidade Pitagórica]\label{thm:pitagoras}
+Para todo triângulo retângulo de catetos $a, b$ e hipotenusa $c$ (ver Figura~\ref{fig:triangulo}),
+vale a Equação~\eqref{eq:pyth}.
+\end{theorem}
+
+\begin{equation}\label{eq:pyth}
+  a^2 + b^2 = c^2
+\end{equation}
+
+\begin{proof}[Demonstração]
+Segue diretamente da decomposição geométrica de áreas sobre os lados ilustrados na
+Figura~\ref{fig:triangulo}.
+\end{proof}
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[scale=1.0]
+    \draw[thick, fill=blue!8] (0,0) -- (3,0) node[midway, below] {$a$}
+      -- (3,2) node[midway, right] {$b$} -- cycle node[midway, above left] {$c$};
+    \draw (2.7,0) -- (2.7,0.3) -- (3,0.3);
+  \end{tikzpicture}
+  \caption{Triângulo retângulo associado ao Teorema~\ref{thm:pitagoras}.}\label{fig:triangulo}
+\end{figure}
+
+Além de~\eqref{eq:pyth}, a identidade de Euler~\eqref{eq:euler} e a transformada de
+Fourier~\eqref{eq:fourier} servem para testar a renumeração automática via \texttt{F9} no Word:
+
+\begin{equation}\label{eq:euler}
+  e^{i\pi} + 1 = 0
+\end{equation}
+
+\begin{theorem}[Desigualdade de Cauchy--Schwarz]\label{thm:cauchy}
+Para quaisquer vetores $u, v \in \mathbb{R}^n$, tem-se $|\langle u, v \rangle| \leq \|u\| \cdot \|v\|$.
+\end{theorem}
+
+\begin{equation}\label{eq:fourier}
+  \hat{f}(\xi) = \int_{-\infty}^{+\infty} f(x)\, e^{-2\pi i x \xi}\, dx
+\end{equation}
+
+\section{Resumo dos Contadores}\label{sec:resumo}
+
+A Tabela~\ref{tab:contadores} sintetiza os elementos dinâmicos referenciados neste documento:
+Teorema~\ref{thm:pitagoras}, Teorema~\ref{thm:cauchy}, Equações~\eqref{eq:pyth},
+\eqref{eq:euler} e~\eqref{eq:fourier}, além da Figura~\ref{fig:triangulo}.
+
+\begin{table}[ht]
+  \centering
+  \caption{Contadores dinâmicos \texttt{SEQ} verificados na Etapa 2.2.}\label{tab:contadores}
+  \begin{tabular}{lcc}
+    \toprule
+    Tipo & Sequência Word & Quantidade \\
+    \midrule
+    Equações & \texttt{SEQ Equation} & 3 \\
+    Teoremas & \texttt{SEQ Theorem} & 2 \\
+    Figuras & \texttt{SEQ Figure} & 1 \\
+    Tabelas & \texttt{SEQ Table} & 1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

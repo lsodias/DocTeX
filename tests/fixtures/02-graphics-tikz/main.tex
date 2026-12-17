@@ -1,0 +1,46 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+\title{Teste de Gráficos Vetoriais TikZ para DOCX}
+\author{Equipe tex2docx}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Curva Vetorial em TikZ}\label{sec:curva}
+
+A Figura~\ref{fig:parabola} exibe uma \underline{curva parabólica} $y = x^2$ desenhada em TikZ
+e embutida no Word como vetor SVG (\texttt{asvg:svgBlip}) acompanhado de reserva PNG.
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[scale=1.1]
+    \draw[-{Stealth},thick] (-0.3,0) -- (3.8,0) node[right] {$x$};
+    \draw[-{Stealth},thick] (0,-0.3) -- (0,2.6) node[above] {$y$};
+    \draw[blue!75!black,very thick] (0,0) parabola (3.0,2.25);
+    \fill[red!80!black] (2.0,1.0) circle (2.2pt) node[below right] {$(2, 1)$};
+  \end{tikzpicture}
+  \caption{Curva parabólica vetorizada via \texttt{dvisvgm --no-fonts}.}\label{fig:parabola}
+\end{figure}
+
+\section{Diagrama de Blocos em Paralelo}\label{sec:blocos}
+
+A Figura~\ref{fig:pipeline} ilustra o \textit{fluxo híbrido do compilador} (compilada em paralelo com a Figura~\ref{fig:parabola}).
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[node distance=1.8cm, >=Stealth]
+    \node[draw, rounded corners, fill=blue!10, minimum width=2.2cm, minimum height=0.9cm] (tex) {\texttt{.tex}};
+    \node[draw, rounded corners, fill=green!12, right=of tex, minimum width=2.2cm, minimum height=0.9cm] (ir) {IR Canônica};
+    \node[draw, rounded corners, fill=orange!15, right=of ir, minimum width=2.2cm, minimum height=0.9cm] (docx) {\texttt{.docx}};
+    \draw[->, thick] (tex) -- (ir);
+    \draw[->, thick] (ir) -- (docx);
+  \end{tikzpicture}
+  \caption{Fluxo principal do compilador \texttt{tex2docx}.}\label{fig:pipeline}
+\end{figure}
+
+\end{document}

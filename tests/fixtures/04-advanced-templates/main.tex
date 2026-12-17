@@ -1,0 +1,53 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,cancel}
+\usepackage{booktabs,multirow}
+
+\title{Validação de Templates, Tabelas Complexas e Matemática Avançada}
+\author{Equipe tex2docx}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Este documento valida a Etapa 2.3: aplicação intercambiável de templates \texttt{.docx}
+(Padrão Acadêmico, ABNT e IEEE em duas colunas), ambientes \texttt{align} com múltiplas
+equações numeradas linha a linha, operadores matemáticos avançados e tabelas combinando
+\texttt{\textbackslash multicolumn} e \texttt{\textbackslash multirow}.
+\end{abstract}
+
+\section{Equações Multilinhas e Operadores Avançados}\label{sec:align}
+
+O sistema abaixo possui duas linhas numeradas~\eqref{eq:al1} e~\eqref{eq:al2} e uma linha
+intermediária sem numeração (\texttt{\textbackslash nonumber}):
+
+\begin{align}
+  S_n &\overset{\text{def}}{=} \underbrace{x_1 + x_2 + \dots + x_n}_{n\text{ termos}} \label{eq:al1} \\
+      &= \overbrace{a + b}^{\text{parte fixa}} + \cancel{\delta} - \cancel{\delta} \nonumber \\
+  \|v\| &\leq \underline{M} \quad \therefore \quad S_n \equiv 0 \pmod{p} \label{eq:al2}
+\end{align}
+
+Conforme~\eqref{eq:al1} e~\eqref{eq:al2}, cada linha numerada gera seu próprio campo
+\texttt{SEQ Equation} independente no Word.
+
+\section{Tabela com Mesclagem Horizontal e Vertical}\label{sec:tabela}
+
+A Tabela~\ref{tab:complexa} combina mesclagem horizontal (\texttt{gridSpan}) e vertical
+(\texttt{vMerge}) sobre uma grade 2D validada.
+
+\begin{table}[ht]
+  \centering
+  \caption{Comparativo de desempenho com células mescladas.}\label{tab:complexa}
+  \begin{tabular}{lcc}
+    \toprule
+    Componente & \multicolumn{2}{c}{Métricas de Validação} \\
+    \midrule
+    \multirow{2}{*}{Motor Híbrido} & Precisão \texttt{.aux} & 100\% \\
+                                   & Tempo médio & 1,2\,s \\
+    Emissor OOXML & Alertas de reparo & 0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\end{document}

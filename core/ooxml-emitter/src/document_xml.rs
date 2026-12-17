@@ -1,0 +1,1722 @@
+//! Gerador de `word/document.xml` a partir da IR Canônica (`tex2docx-ir`).
+
+use crate::parts::{A_NS, ASVG_NS, MediaAsset, PIC_NS, REL_NS, WP_NS, xml_escape};
+use crate::template::ResolvedTemplate;
+use std::fs;
+use std::path::Path;
+use tex2docx_ir::{
+    Block, Diagnostic, DiagnosticSeverity, Document, FigureAssets, Inline, RefKind, TextAlign,
+    TextMark, make_bookmark_id,
+};
+use tex2docx_math_omml::{OMML_NS, WORD_NS, latex_to_omml_display, latex_to_omml_inline};
+
+/// 1 twip = 635 EMUs; 1 pt = 12700 EMUs.
+const EMU_PER_TWIP: u64 = 635;
+const EMU_PER_PT: f64 = 12_700.0;
+
+/// Saída da geração de `word/document.xml` + recursos auxiliares coletados.
+pub struct DocumentXmlResult {
+    pub document_xml: String,
+    pub hyperlinks: Vec<(String, String)>,
+    pub media_assets: Vec<MediaAsset>,
+    pub footnotes: Vec<(u32, String)>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Serializa um `Document` IR para `word/document.xml` respeitando a geometria, tipografia e rótulos do template/TeX.
+pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> DocumentXmlResult {
+    let layout = doc.metadata.layout.as_ref();
+    let mut state = EmitState {
+        doc,
+        content_width_twips: template.content_width_twips,
+        parindent_twips: template.parindent_twips,
+        latex_faithful: template.latex_faithful,
+        suppress_next_parindent: true,
+        last_block_was_float: false,
+        abstract_label: layout
+            .and_then(|l| l.abstract_name.clone())
+            .unwrap_or_else(|| "Abstract".to_string()),
+        figure_label: layout
+            .and_then(|l| l.figure_name.clone())
+            .unwrap_or_else(|| "Figure".to_string()),
+        table_label: layout
+            .and_then(|l| l.table_name.clone())
+            .unwrap_or_else(|| "Table".to_string()),
+        references_label: layout
+            .and_then(|l| l.references_name.clone())
+            .unwrap_or_else(|| "References".to_string()),
+        next_bookmark_id: 1,
+        next_rel_idx: 7, // rId1..rId6 reservados para styles/numbering/footnotes/settings/footer1/fontTable
+        next_media_idx: 1,
+        mono_font: template.mono_font.clone(),
+        math_font: template.math_font.clone(),
+        next_doc_pr_id: 1,
+        next_footnote_id: 1,
+        hyperlinks: Vec::new(),
+        media_assets: Vec::new(),
+        footnotes: Vec::new(),
+        diagnostics: Vec::new(),
+    };
+
+    let mut body = String::with_capacity(16 * 1024);
+
+    // 1. Bloco de Metadados (Título, Subtítulo, Autores, Data, Resumo)
+    emit_metadata(&mut state, template, &mut body);
+
+    // 2. Blocos principais do documento (agrupa sistemas `align` consecutivos para alinhar pelo `&`
+    //    e detecta páginas finais exclusivas de floats via `.aux` para centralização vertical 1:1)
+    let trailing_float_page_start = if state.latex_faithful {
+        detect_trailing_float_page_start(doc)
+    } else {
+        None
+    };
+
+    let mut b_idx = 0usize;
+    while b_idx < doc.blocks.len() {
+        if trailing_float_page_start == Some(b_idx) {
+            emit_section_break_paragraph(&mut body, &template.sect_pr_xml);
+        }
+        if is_align_math_block(&doc.blocks[b_idx]) {
+            let start = b_idx;
+            while b_idx < doc.blocks.len()
+                && trailing_float_page_start != Some(b_idx)
+                && is_align_math_block(&doc.blocks[b_idx])
+            {
+                b_idx += 1;
+            }
+            let slice = &doc.blocks[start..b_idx];
+            if slice.len() > 1
+                || slice.first().is_some_and(
+                    |b| matches!(b, Block::MathBlock { latex, .. } if latex.contains('&')),
+                )
+            {
+                emit_aligned_equation_table(&mut state, slice, &mut body);
+                continue;
+            }
+            for block in slice {
+                emit_block(&mut state, block, None, &mut body);
+            }
+            continue;
+        }
+        emit_block(&mut state, &doc.blocks[b_idx], None, &mut body);
+        b_idx += 1;
+    }
+
+    // 3. Bibliografia (se presente)
+    if !doc.bibliography.is_empty() {
+        let ref_heading = state.references_label.clone();
+        if state.latex_faithful && state.last_block_was_float {
+            body.push_str(
+                r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:ind w:left="0" w:hanging="0"/><w:spacing w:before="820" w:after="200"/></w:pPr>"#,
+            );
+            emit_text_run(&ref_heading, &[], &mut body);
+            body.push_str("</w:p>\n");
+        } else if state.latex_faithful {
+            body.push_str(
+                r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:ind w:left="0" w:hanging="0"/></w:pPr>"#,
+            );
+            emit_text_run(&ref_heading, &[], &mut body);
+            body.push_str("</w:p>\n");
+        } else {
+            emit_simple_paragraph(
+                &mut state,
+                Some("Heading1"),
+                None,
+                None,
+                None,
+                &[Inline::plain(ref_heading)],
+                &mut body,
+            );
+        }
+        state.last_block_was_float = false;
+
+        let bib_label_marks: Vec<TextMark> = if state.latex_faithful {
+            Vec::new()
+        } else {
+            vec![TextMark::Bold]
+        };
+        for entry in &doc.bibliography {
+            if state.latex_faithful {
+                body.push_str(r#"<w:p><w:pPr><w:pStyle w:val="Bibliography"/></w:pPr>"#);
+                if let Some(lbl) = &entry.label {
+                    emit_text_run(&format!("[{lbl}]"), &bib_label_marks, &mut body);
+                    body.push_str("<w:r><w:tab/></w:r>");
+                }
+                emit_inlines(&mut state, &entry.content, &mut body);
+                body.push_str("</w:p>\n");
+            } else {
+                let mut inlines = Vec::new();
+                if let Some(lbl) = &entry.label {
+                    inlines.push(Inline::Text {
+                        text: format!("[{lbl}] "),
+                        marks: bib_label_marks.clone(),
+                    });
+                }
+                inlines.extend(entry.content.iter().cloned());
+                emit_simple_paragraph(
+                    &mut state,
+                    Some("Bibliography"),
+                    None,
+                    None,
+                    None,
+                    &inlines,
+                    &mut body,
+                );
+            }
+        }
+    }
+
+    // 4. Se o corpo terminou com </w:tbl>, Word exige um <w:p> antes de <w:sectPr>;
+    // usamos um parágrafo de 1pt para NUNCA gerar página em branco no final!
+    if body.trim_end().ends_with("</w:tbl>") {
+        body.push_str(
+            r#"  <w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:r></w:p>
+"#,
+        );
+    }
+
+    // 5. Propriedades de seção (sempre último filho direto de <w:body>)
+    if trailing_float_page_start.is_some() {
+        body.push_str(&make_centered_float_page_sect_pr(&template.sect_pr_xml));
+    } else {
+        body.push_str(&template.sect_pr_xml);
+    }
+
+    let document_xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="{WORD_NS}" xmlns:m="{OMML_NS}" xmlns:r="{REL_NS}" xmlns:wp="{WP_NS}" xmlns:a="{A_NS}" xmlns:pic="{PIC_NS}" xmlns:asvg="{ASVG_NS}">
+<w:body>
+{body}</w:body>
+</w:document>
+"#
+    );
+
+    DocumentXmlResult {
+        document_xml,
+        hyperlinks: state.hyperlinks,
+        media_assets: state.media_assets,
+        footnotes: state.footnotes,
+        diagnostics: state.diagnostics,
+    }
+}
+
+struct EmitState<'a> {
+    doc: &'a Document,
+    content_width_twips: u32,
+    parindent_twips: u32,
+    latex_faithful: bool,
+    suppress_next_parindent: bool,
+    last_block_was_float: bool,
+    abstract_label: String,
+    figure_label: String,
+    table_label: String,
+    references_label: String,
+    next_bookmark_id: u32,
+    next_rel_idx: u32,
+    next_media_idx: u32,
+    mono_font: String,
+    math_font: String,
+    next_doc_pr_id: u32,
+    next_footnote_id: u32,
+    hyperlinks: Vec<(String, String)>,
+    media_assets: Vec<MediaAsset>,
+    footnotes: Vec<(u32, String)>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl EmitState<'_> {
+    fn alloc_bookmark_num(&mut self) -> u32 {
+        let id = self.next_bookmark_id;
+        self.next_bookmark_id += 1;
+        id
+    }
+
+    fn alloc_rel_id(&mut self) -> String {
+        let rid = format!("rId{}", self.next_rel_idx);
+        self.next_rel_idx += 1;
+        rid
+    }
+
+    fn alloc_hyperlink(&mut self, url: &str) -> String {
+        let rid = self.alloc_rel_id();
+        self.hyperlinks.push((rid.clone(), url.to_string()));
+        rid
+    }
+
+    fn alloc_media(&mut self, ext: &str, bytes: Vec<u8>) -> String {
+        let rid = self.alloc_rel_id();
+        let idx = self.next_media_idx;
+        self.next_media_idx += 1;
+        let target_in_word = format!("media/image{idx}.{ext}");
+        self.media_assets.push(MediaAsset {
+            rel_id: rid.clone(),
+            target_in_word,
+            bytes,
+        });
+        rid
+    }
+
+    fn alloc_doc_pr_id(&mut self) -> u32 {
+        let id = self.next_doc_pr_id;
+        self.next_doc_pr_id += 1;
+        id
+    }
+
+    fn alloc_footnote(&mut self, blocks: &[Block]) -> u32 {
+        let id = self.next_footnote_id;
+        self.next_footnote_id += 1;
+
+        let mut fn_body = String::new();
+        if blocks.is_empty() {
+            fn_body.push_str(r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr></w:p>"#);
+        } else {
+            for b in blocks {
+                emit_block(self, b, None, &mut fn_body);
+            }
+        }
+        self.footnotes.push((id, fn_body));
+        id
+    }
+
+    fn bookmark_name_for_label(&self, label: &str) -> String {
+        self.doc
+            .labels
+            .get(label)
+            .map(|e| e.bookmark_id.clone())
+            .unwrap_or_else(|| make_bookmark_id(label))
+    }
+}
+
+fn emit_metadata(state: &mut EmitState<'_>, template: &ResolvedTemplate, out: &mut String) {
+    let md = &state.doc.metadata;
+    let has_header_meta = !md.title.is_empty()
+        || !md.subtitle.is_empty()
+        || !md.authors.is_empty()
+        || md.date.as_deref().is_some_and(|d| !d.is_empty());
+
+    if !md.title.is_empty() {
+        if state.latex_faithful {
+            // Equivalente exato ao `\null\vskip 2em` de `\@maketitle` no `article.cls`:
+            // o Word suprime `w:before` no 1º parágrafo da página, então um parágrafo-espaçador
+            // de altura exata (`860` twips = 43pt) posiciona o título exatamente em y = 189pt.
+            out.push_str(
+                r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="860" w:lineRule="exact"/></w:pPr></w:p>
+"#,
+            );
+        }
+        emit_simple_paragraph(state, Some("Title"), None, None, None, &md.title, out);
+    }
+    if !md.subtitle.is_empty() {
+        emit_simple_paragraph(state, Some("Subtitle"), None, None, None, &md.subtitle, out);
+    }
+    if !md.authors.is_empty() {
+        let names = md
+            .authors
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        emit_simple_paragraph(
+            state,
+            Some("Author"),
+            None,
+            None,
+            None,
+            &[Inline::plain(names)],
+            out,
+        );
+    }
+    if let Some(date) = &md.date
+        && !date.is_empty()
+    {
+        if state.latex_faithful && md.abstract_blocks.is_empty() {
+            // Sem Abstract, `\maketitle` + primeira `\section` somam ~53pt entre baseline da Data e Seção 1
+            out.push_str(
+                r#"<w:p><w:pPr><w:pStyle w:val="Date"/><w:spacing w:before="0" w:after="680"/></w:pPr>"#,
+            );
+            emit_text_run(date, &[], out);
+            out.push_str("</w:p>\n");
+        } else {
+            emit_simple_paragraph(
+                state,
+                Some("Date"),
+                None,
+                None,
+                None,
+                &[Inline::plain(date.clone())],
+                out,
+            );
+        }
+    }
+
+    // Em templates de 2 colunas (ex.: IEEE), fecha a seção de 1 coluna do Título/Autores
+    // para que o corpo do artigo flua em 2 colunas logo abaixo.
+    if has_header_meta && let Some(ref header_sect_pr) = template.full_width_header_sect_pr_xml {
+        out.push_str(&format!("<w:p><w:pPr>{header_sect_pr}</w:pPr></w:p>\n"));
+    }
+
+    if !md.abstract_blocks.is_empty() {
+        let abs_title = state.abstract_label.clone();
+        emit_simple_paragraph(
+            state,
+            Some("AbstractHeading"),
+            None,
+            None,
+            None,
+            &[Inline::plain(abs_title)],
+            out,
+        );
+        for b in &md.abstract_blocks {
+            match b {
+                Block::Paragraph { content, .. } => {
+                    emit_simple_paragraph(
+                        state,
+                        Some("AbstractBody"),
+                        None,
+                        None,
+                        None,
+                        content,
+                        out,
+                    );
+                }
+                other => emit_block(state, other, None, out),
+            }
+        }
+    }
+    state.suppress_next_parindent = true;
+}
+
+fn emit_block(
+    state: &mut EmitState<'_>,
+    block: &Block,
+    align_override: Option<TextAlign>,
+    out: &mut String,
+) {
+    match block {
+        Block::Heading {
+            level,
+            numbered,
+            label,
+            content,
+            ..
+        } => {
+            let style = format!("Heading{}", (*level).clamp(1, 6));
+            let has_number = *numbered
+                && label
+                    .as_deref()
+                    .and_then(|l| state.doc.labels.get(l))
+                    .is_some();
+            out.push_str("<w:p><w:pPr>");
+            out.push_str(&format!(r#"<w:pStyle w:val="{style}"/>"#));
+            if state.latex_faithful && !has_number {
+                out.push_str(r#"<w:ind w:left="0" w:hanging="0"/>"#);
+            }
+            if state.latex_faithful && state.last_block_was_float {
+                // Em Word, `after` da figura e `before` da seção colapsam (`max`);
+                // no LaTeX, `\intextsep` + espaço de `\section` somam ~56.5pt baseline-a-baseline (~41pt = 820 twips).
+                let before_tw = if *level <= 1 { 820 } else { 620 };
+                let after_tw = if *level <= 1 { 200 } else { 160 };
+                out.push_str(&format!(
+                    r#"<w:spacing w:before="{before_tw}" w:after="{after_tw}"/>"#
+                ));
+            }
+            out.push_str("</w:pPr>");
+            state.last_block_was_float = false;
+
+            // Se a seção tem número no .aux, envolve o número com bookmark para REF funcionar
+            if *numbered
+                && let Some(lbl) = label
+                && let Some(entry) = state.doc.labels.get(lbl)
+            {
+                let bm_num = state.alloc_bookmark_num();
+                let bm_name = xml_escape(&entry.bookmark_id);
+                out.push_str(&format!(
+                    r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
+                ));
+                emit_text_run(&entry.resolved_number, &[], out);
+                out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/>"#));
+                if state.latex_faithful {
+                    out.push_str("<w:r><w:tab/></w:r>");
+                } else {
+                    emit_text_run(" ", &[], out);
+                }
+            } else if let Some(lbl) = label {
+                let bm_num = state.alloc_bookmark_num();
+                let bm_name = xml_escape(&state.bookmark_name_for_label(lbl));
+                out.push_str(&format!(
+                    r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
+                ));
+                out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/>"#));
+            }
+
+            emit_inlines(state, content, out);
+            out.push_str("</w:p>\n");
+            state.suppress_next_parindent = true;
+        }
+        Block::Paragraph { style, content, .. } => {
+            state.last_block_was_float = false;
+            let first_line_override = if state.latex_faithful && style.is_none() {
+                let indent = if state.suppress_next_parindent {
+                    0
+                } else {
+                    state.parindent_twips
+                };
+                state.suppress_next_parindent = false;
+                Some(indent)
+            } else {
+                None
+            };
+            emit_simple_paragraph(
+                state,
+                style.as_deref().or(Some("Normal")),
+                align_override,
+                None,
+                first_line_override,
+                content,
+                out,
+            );
+        }
+        Block::MathBlock {
+            latex,
+            numbered,
+            label,
+            resolved_number,
+            ..
+        } => {
+            state.last_block_was_float = false;
+            let omml = latex_to_omml_display(latex);
+            state.diagnostics.extend(omml.diagnostics);
+            let omml_xml = if state.math_font != "Cambria Math" {
+                omml.xml.replace("Cambria Math", &state.math_font)
+            } else {
+                omml.xml
+            };
+
+            if *numbered {
+                emit_numbered_equation_table(
+                    state,
+                    &omml_xml,
+                    label.as_deref(),
+                    resolved_number.as_deref(),
+                    out,
+                );
+            } else {
+                out.push_str(
+                    r#"<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="80" w:after="80"/></w:pPr>"#,
+                );
+                out.push_str(&omml_xml);
+                out.push_str("</w:p>\n");
+            }
+        }
+        Block::List { ordered, items, .. } => {
+            state.last_block_was_float = false;
+            let num_id = if *ordered { 2 } else { 1 };
+            for item_blocks in items {
+                for (b_idx, b) in item_blocks.iter().enumerate() {
+                    if b_idx == 0
+                        && let Block::Paragraph { content, .. } = b
+                    {
+                        emit_simple_paragraph(
+                            state,
+                            Some("Normal"),
+                            None,
+                            Some(num_id),
+                            None,
+                            content,
+                            out,
+                        );
+                    } else {
+                        emit_block(state, b, None, out);
+                    }
+                }
+            }
+        }
+        Block::Table {
+            label,
+            caption,
+            booktabs,
+            rows,
+            ..
+        } => {
+            emit_table_block(
+                state,
+                label.as_deref(),
+                caption.as_deref(),
+                *booktabs,
+                rows,
+                out,
+            );
+        }
+        Block::Figure {
+            label,
+            caption,
+            width_fraction,
+            assets,
+            ..
+        } => {
+            emit_figure_block(
+                state,
+                label.as_deref(),
+                caption.as_deref(),
+                *width_fraction,
+                assets,
+                out,
+            );
+        }
+        Block::Theorem {
+            kind,
+            title,
+            numbered,
+            label,
+            body,
+            ..
+        } => {
+            state.last_block_was_float = false;
+            let is_proof = !*numbered;
+            let header_marks: &[TextMark] = if is_proof {
+                &[TextMark::Italic]
+            } else {
+                &[TextMark::Bold]
+            };
+
+            // Integra o cabeçalho do teorema diretamente no primeiro parágrafo (estilo editorial amsthm)
+            let mut iter = body.iter();
+            let right_tab_pos = state.content_width_twips;
+            if is_proof {
+                out.push_str(&format!(
+                    r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:ind w:firstLine="0"/><w:tabs><w:tab w:val="right" w:pos="{right_tab_pos}"/></w:tabs><w:spacing w:before="160" w:after="180"/></w:pPr>"#
+                ));
+            } else {
+                out.push_str(
+                    r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:ind w:firstLine="0"/><w:spacing w:before="180" w:after="180"/></w:pPr>"#,
+                );
+            }
+            emit_text_run(kind, header_marks, out);
+            if *numbered {
+                emit_text_run(" ", header_marks, out);
+                let cached = label
+                    .as_deref()
+                    .and_then(|l| state.doc.labels.get(l))
+                    .map(|e| e.resolved_number.as_str())
+                    .unwrap_or("1");
+                emit_bookmarked_seq_field(state, label.as_deref(), "Theorem", cached, true, out);
+            }
+            if let Some(t) = title {
+                let title_marks: &[TextMark] = if state.latex_faithful {
+                    &[]
+                } else {
+                    &[TextMark::Bold]
+                };
+                emit_text_run(" (", title_marks, out);
+                emit_inlines(state, t, out);
+                emit_text_run(")", title_marks, out);
+            }
+            emit_text_run(". ", header_marks, out);
+
+            if let Some(first_block) = iter.next() {
+                if let Block::Paragraph { content, .. } = first_block {
+                    emit_inlines(state, content, out);
+                    out.push_str("</w:p>\n");
+                } else {
+                    out.push_str("</w:p>\n");
+                    emit_block(state, first_block, None, out);
+                }
+            } else {
+                out.push_str("</w:p>\n");
+            }
+
+            for b in iter {
+                emit_block(state, b, None, out);
+            }
+            state.suppress_next_parindent = false;
+        }
+        Block::CodeBlock { code, caption, .. } => {
+            state.last_block_was_float = false;
+            if let Some(cap) = caption {
+                emit_simple_paragraph(state, Some("Caption"), None, None, None, cap, out);
+            }
+            out.push_str(r#"<w:p><w:pPr><w:pStyle w:val="CodeBlock"/></w:pPr>"#);
+            for (idx, line) in code.lines().enumerate() {
+                if idx > 0 {
+                    out.push_str("<w:r><w:br/></w:r>");
+                }
+                emit_text_run(line, &[], out);
+            }
+            out.push_str("</w:p>\n");
+        }
+    }
+}
+
+/// Emite uma figura em DrawingML com `asvg:svgBlip` (vetor SVG) + fallback PNG 2x obrigatório,
+/// seguida de legenda com `SEQ Figure \* ARABIC` + Bookmark.
+fn emit_figure_block(
+    state: &mut EmitState<'_>,
+    label: Option<&str>,
+    caption: Option<&[Inline]>,
+    width_fraction: Option<f64>,
+    assets: &FigureAssets,
+    out: &mut String,
+) {
+    let fallback_path = Path::new(&assets.fallback_png_path);
+    let fallback_bytes = fs::read(fallback_path).ok();
+
+    if let Some(png_bytes) = fallback_bytes {
+        let ext = fallback_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .filter(|e| matches!(e.as_str(), "png" | "jpg" | "jpeg"))
+            .unwrap_or_else(|| "png".to_string());
+        let png_rid = state.alloc_media(&ext, png_bytes);
+
+        let svg_rid = assets
+            .svg_path
+            .as_deref()
+            .and_then(|p| fs::read(p).ok())
+            .map(|svg_bytes| state.alloc_media("svg", svg_bytes));
+
+        let (cx, cy) = compute_drawing_emus(assets, width_fraction, state.content_width_twips);
+        let doc_pr_id = state.alloc_doc_pr_id();
+
+        let blip_xml = if let Some(s_rid) = svg_rid {
+            format!(
+                r#"<a:blip r:embed="{png_rid}"><a:extLst><a:ext uri="{{96DAC541-7B7A-43D3-8B79-37D633B846F1}}"><asvg:svgBlip r:embed="{s_rid}"/></a:ext></a:extLst></a:blip>"#
+            )
+        } else {
+            format!(r#"<a:blip r:embed="{png_rid}"/>"#)
+        };
+
+        out.push_str(
+            r#"<w:p><w:pPr><w:jc w:val="center"/><w:keepNext/><w:spacing w:before="320" w:after="0"/></w:pPr><w:r><w:drawing>"#,
+        );
+        out.push_str(&format!(
+            r#"<wp:inline distT="0" distB="0" distL="0" distR="0">
+  <wp:extent cx="{cx}" cy="{cy}"/>
+  <wp:effectExtent l="0" t="0" r="0" b="0"/>
+  <wp:docPr id="{doc_pr_id}" name="Picture {doc_pr_id}"/>
+  <wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>
+  <a:graphic>
+    <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+      <pic:pic>
+        <pic:nvPicPr>
+          <pic:cNvPr id="{doc_pr_id}" name="Picture {doc_pr_id}"/>
+          <pic:cNvPicPr/>
+        </pic:nvPicPr>
+        <pic:blipFill>
+          {blip_xml}
+          <a:stretch><a:fillRect/></a:stretch>
+        </pic:blipFill>
+        <pic:spPr>
+          <a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+        </pic:spPr>
+      </pic:pic>
+    </a:graphicData>
+  </a:graphic>
+</wp:inline>"#
+        ));
+        out.push_str("</w:drawing></w:r></w:p>\n");
+    } else {
+        state.diagnostics.push(Diagnostic {
+            severity: DiagnosticSeverity::Warning,
+            code: "EMIT001".to_string(),
+            message: format!(
+                "Arquivo de imagem não encontrado ao emitir .docx: '{}'",
+                assets.fallback_png_path
+            ),
+            suggestion: Some(
+                "Verifique se o caminho da figura existe em relação ao arquivo .tex principal."
+                    .to_string(),
+            ),
+            span: None,
+        });
+        emit_simple_paragraph(
+            state,
+            Some("Caption"),
+            None,
+            None,
+            None,
+            &[Inline::Text {
+                text: format!("[Imagem ausente: {}]", assets.fallback_png_path),
+                marks: vec![TextMark::Italic],
+            }],
+            out,
+        );
+    }
+
+    // Legenda da figura abaixo da imagem com SEQ Figure + Bookmark (usando \figurename real do TeX!)
+    if caption.is_some() || label.is_some() {
+        let cached = label
+            .and_then(|l| state.doc.labels.get(l))
+            .map(|e| e.resolved_number.as_str())
+            .unwrap_or("1");
+        let bold_caption_prefix = !state.latex_faithful;
+        let prefix_marks: &[TextMark] = if bold_caption_prefix {
+            &[TextMark::Bold]
+        } else {
+            &[]
+        };
+        let fig_word = format!("{} ", state.figure_label);
+        out.push_str(
+            r#"<w:p><w:pPr><w:pStyle w:val="Caption"/><w:spacing w:before="220" w:after="360"/></w:pPr>"#,
+        );
+        emit_text_run(&fig_word, prefix_marks, out);
+        emit_bookmarked_seq_field(state, label, "Figure", cached, bold_caption_prefix, out);
+        if let Some(cap) = caption {
+            emit_text_run(": ", prefix_marks, out);
+            emit_inlines(state, cap, out);
+        }
+        out.push_str("</w:p>\n");
+    }
+    state.last_block_was_float = true;
+}
+
+fn compute_drawing_emus(
+    assets: &FigureAssets,
+    width_fraction: Option<f64>,
+    content_width_twips: u32,
+) -> (u64, u64) {
+    let max_width_emu = u64::from(content_width_twips) * EMU_PER_TWIP;
+    let raw_w = assets.width_pt.unwrap_or(320.0).max(16.0);
+    let raw_h = assets.height_pt.unwrap_or(200.0).max(16.0);
+    let aspect = raw_h / raw_w;
+
+    let mut cx = if let Some(frac) = width_fraction {
+        (max_width_emu as f64 * frac.clamp(0.05, 1.0)).round() as u64
+    } else {
+        (raw_w * EMU_PER_PT).round() as u64
+    };
+
+    if cx > max_width_emu {
+        cx = max_width_emu;
+    }
+    let cy = ((cx as f64) * aspect).round().max(12_700.0) as u64;
+    (cx, cy)
+}
+
+/// Detecta se o final do documento (sem bibliografia) consiste exclusivamente em floats
+/// (`Table`/`Figure`) que o motor TeX posicionou em uma página final dedicada (`resolved_page > max_anterior`),
+/// caso em que o LaTeX centraliza verticalmente a página de floats (`<w:vAlign w:val="center"/>`).
+fn detect_trailing_float_page_start(doc: &Document) -> Option<usize> {
+    if !doc.bibliography.is_empty() || doc.blocks.len() < 2 {
+        return None;
+    }
+    let page_of = |b: &Block| -> Option<u32> {
+        let lbl = match b {
+            Block::Heading { label, .. }
+            | Block::MathBlock { label, .. }
+            | Block::Table { label, .. }
+            | Block::Figure { label, .. }
+            | Block::Theorem { label, .. } => label.as_deref()?,
+            _ => return None,
+        };
+        doc.labels.get(lbl).and_then(|e| e.resolved_page)
+    };
+
+    let last_float_page = match doc.blocks.last()? {
+        b @ (Block::Table { .. } | Block::Figure { .. }) => page_of(b)?,
+        _ => return None,
+    };
+    if last_float_page < 2 {
+        return None;
+    }
+
+    let mut split_idx = doc.blocks.len() - 1;
+    while split_idx > 0 {
+        let prev = &doc.blocks[split_idx - 1];
+        if matches!(prev, Block::Table { .. } | Block::Figure { .. })
+            && page_of(prev) == Some(last_float_page)
+        {
+            split_idx -= 1;
+        } else {
+            break;
+        }
+    }
+    if split_idx == 0 {
+        return None;
+    }
+
+    let max_prev_page = doc.blocks[..split_idx]
+        .iter()
+        .filter_map(page_of)
+        .max()
+        .unwrap_or(1);
+
+    (max_prev_page < last_float_page).then_some(split_idx)
+}
+
+/// Emite um parágrafo invisível de 1pt (`w:line="20"`) com `<w:sectPr>` para encerrar a seção anterior
+/// sem afetar a justificação da última linha do parágrafo precedente no Word (que esticaria a última linha
+/// se `<w:sectPr>` estivesse dentro do `<w:pPr>` de um parágrafo justificado `w:jc="both"`).
+fn emit_section_break_paragraph(body: &mut String, sect_pr_xml: &str) {
+    let trimmed_sect = sect_pr_xml.trim();
+    body.push_str(&format!(
+        r#"<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>{trimmed_sect}</w:pPr></w:p>
+"#
+    ));
+}
+
+/// Constrói o `<w:sectPr>` final da página exclusiva de floats com `<w:type w:val="nextPage"/>`
+/// e `<w:vAlign w:val="center"/>` (espelhando 1:1 o alinhamento vertical centralizado do LaTeX).
+fn make_centered_float_page_sect_pr(base_sect_pr: &str) -> String {
+    let mut out = base_sect_pr.to_string();
+    if !out.contains("<w:type ")
+        && let Some(pos) = out.find("<w:pgSz")
+    {
+        out.insert_str(pos, "<w:type w:val=\"nextPage\"/>\n    ");
+    }
+    if !out.contains("<w:vAlign ")
+        && let Some(pos) = out.rfind("</w:sectPr>")
+    {
+        out.insert_str(pos, "  <w:vAlign w:val=\"center\"/>\n  ");
+    }
+    out
+}
+
+fn is_align_math_block(block: &Block) -> bool {
+    matches!(
+        block,
+        Block::MathBlock { environment: Some(env), .. }
+            if matches!(env.as_str(), "align" | "align*" | "aligned" | "eqnarray" | "eqnarray*")
+    )
+}
+
+/// Divide uma linha de `align` no primeiro `&` de nível superior (fora de `{...}`).
+fn split_first_top_level_amp(latex: &str) -> (&str, &str) {
+    let bytes = latex.as_bytes();
+    let mut depth = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            i += 2;
+            continue;
+        }
+        match bytes[i] {
+            b'{' => depth += 1,
+            b'}' => depth = depth.saturating_sub(1),
+            b'&' if depth == 0 => {
+                return (latex[..i].trim(), latex[i + 1..].trim());
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    ("", latex.trim())
+}
+
+/// Estima largura visual aproximada (em unidades de caractere) de um fragmento LaTeX math
+/// para centralizar horizontalmente o eixo `&` em blocos `align`.
+fn estimate_math_width_units(latex: &str) -> usize {
+    let mut units = 0usize;
+    let mut chars = latex.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                let mut cmd = String::new();
+                while let Some(&nc) = chars.peek() {
+                    if nc.is_ascii_alphabetic() {
+                        cmd.push(nc);
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                if cmd.is_empty() {
+                    let _ = chars.next();
+                    units += 1;
+                } else {
+                    match cmd.as_str() {
+                        "quad" => units += 2,
+                        "qquad" => units += 4,
+                        "dots" | "cdots" | "ldots" | "pmod" => units += 3,
+                        "text" | "textrm" | "mathrm" | "underbrace" | "overbrace" | "overset"
+                        | "underset" | "underline" | "cancel" => {}
+                        _ => units += 1,
+                    }
+                }
+            }
+            '{' | '}' | '^' | '_' | ' ' | '\t' | '\n' => {}
+            _ => units += 1,
+        }
+    }
+    units
+}
+
+/// Emite um sistema `align` multilinha em uma única tabela sem bordas de 3 colunas
+/// (`[LHS alinhado à direita, RHS alinhado à esquerda, (X) alinhado à direita]`),
+/// garantindo alinhamento vertical perfeito no operador `&` (ex.: `=`, `\leq`) e numeração `SEQ Equation` por linha.
+fn emit_aligned_equation_table(state: &mut EmitState<'_>, blocks: &[Block], out: &mut String) {
+    state.last_block_was_float = false;
+
+    struct AlignRow<'a> {
+        lhs: &'a str,
+        rhs: &'a str,
+        numbered: bool,
+        label: Option<&'a str>,
+        resolved_number: Option<&'a str>,
+    }
+
+    let mut rows: Vec<AlignRow<'_>> = Vec::with_capacity(blocks.len());
+    let mut max_lhs = 0usize;
+    let mut max_rhs = 0usize;
+
+    for b in blocks {
+        if let Block::MathBlock {
+            latex,
+            numbered,
+            label,
+            resolved_number,
+            ..
+        } = b
+        {
+            let (lhs, rhs) = split_first_top_level_amp(latex);
+            max_lhs = max_lhs.max(estimate_math_width_units(lhs));
+            max_rhs = max_rhs.max(estimate_math_width_units(rhs));
+            rows.push(AlignRow {
+                lhs,
+                rhs,
+                numbered: *numbered,
+                label: label.as_deref(),
+                resolved_number: resolved_number.as_deref(),
+            });
+        }
+    }
+    if rows.is_empty() {
+        return;
+    }
+
+    let table_w = state.content_width_twips;
+    let num_w = (table_w / 9).clamp(640, 1000);
+    let usable_eq = table_w.saturating_sub(num_w);
+    let lhs_est = (max_lhs as u32) * 105;
+    let rhs_est = (max_rhs as u32) * 105;
+    let total_est = (lhs_est + rhs_est).min(usable_eq);
+    let left_pad = table_w.saturating_sub(total_est) / 2;
+    let lhs_w = (left_pad + lhs_est).clamp(usable_eq / 5, usable_eq * 3 / 5);
+    let rhs_w = usable_eq.saturating_sub(lhs_w).max(1200);
+
+    out.push_str("<w:tbl><w:tblPr>");
+    out.push_str(&format!(
+        r#"<w:tblW w:w="{table_w}" w:type="dxa"/><w:tblLayout w:type="fixed"/>"#
+    ));
+    out.push_str(
+        r#"<w:tblBorders>
+      <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+    </w:tblBorders><w:tblCellMar>
+      <w:top w:w="15" w:type="dxa"/>
+      <w:left w:w="0" w:type="dxa"/>
+      <w:bottom w:w="15" w:type="dxa"/>
+      <w:right w:w="0" w:type="dxa"/>
+    </w:tblCellMar></w:tblPr>"#,
+    );
+    out.push_str(&format!(
+        r#"<w:tblGrid><w:gridCol w:w="{lhs_w}"/><w:gridCol w:w="{rhs_w}"/><w:gridCol w:w="{num_w}"/></w:tblGrid>"#
+    ));
+
+    let total_rows = rows.len();
+    for (
+        idx,
+        AlignRow {
+            lhs,
+            rhs,
+            numbered,
+            label,
+            resolved_number,
+        },
+    ) in rows.into_iter().enumerate()
+    {
+        let sp_before = if idx == 0 { 100 } else { 20 };
+        let sp_after = if idx + 1 == total_rows { 100 } else { 20 };
+
+        out.push_str("<w:tr>");
+
+        // Coluna 1: LHS alinhado à direita contra o eixo `&` usando `<m:oMathParaPr><m:jc m:val="right"/>`
+        // (sem `<m:jc>`, um parágrafo contendo apenas `<m:oMath>` é centralizado automaticamente pelo Word!)
+        out.push_str(&format!(
+            r#"<w:tc><w:tcPr><w:tcW w:w="{lhs_w}" w:type="dxa"/><w:tcMar><w:right w:w="60" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>"#
+        ));
+        if lhs.is_empty() {
+            out.push_str(&format!(
+                r#"<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="{sp_before}" w:after="{sp_after}"/></w:pPr></w:p>"#
+            ));
+        } else {
+            let omml = latex_to_omml_inline(lhs);
+            state.diagnostics.extend(omml.diagnostics);
+            let xml = if state.math_font != "Cambria Math" {
+                omml.xml.replace("Cambria Math", &state.math_font)
+            } else {
+                omml.xml
+            };
+            out.push_str(&format!(
+                r#"<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="{sp_before}" w:after="{sp_after}"/></w:pPr><m:oMathPara><m:oMathParaPr><m:jc m:val="right"/></m:oMathParaPr>{xml}</m:oMathPara></w:p>"#
+            ));
+        }
+        out.push_str("</w:tc>");
+
+        // Coluna 2: RHS alinhado à esquerda a partir do eixo `&` usando `<m:oMathParaPr><m:jc m:val="left"/>`
+        out.push_str(&format!(
+            r#"<w:tc><w:tcPr><w:tcW w:w="{rhs_w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>"#
+        ));
+        if rhs.is_empty() {
+            out.push_str(&format!(
+                r#"<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="{sp_before}" w:after="{sp_after}"/></w:pPr></w:p>"#
+            ));
+        } else {
+            let omml = latex_to_omml_inline(rhs);
+            state.diagnostics.extend(omml.diagnostics);
+            let xml = if state.math_font != "Cambria Math" {
+                omml.xml.replace("Cambria Math", &state.math_font)
+            } else {
+                omml.xml
+            };
+            out.push_str(&format!(
+                r#"<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="{sp_before}" w:after="{sp_after}"/></w:pPr><m:oMathPara><m:oMathParaPr><m:jc m:val="left"/></m:oMathParaPr>{xml}</m:oMathPara></w:p>"#
+            ));
+        }
+        out.push_str("</w:tc>");
+
+        // Coluna 3: número `(X)` alinhado à direita (se linha numerada)
+        out.push_str(&format!(
+            r#"<w:tc><w:tcPr><w:tcW w:w="{num_w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="{sp_before}" w:after="{sp_after}"/></w:pPr>"#
+        ));
+        if numbered {
+            let cached_num = resolved_number
+                .or_else(|| {
+                    label
+                        .and_then(|k| state.doc.labels.get(k))
+                        .map(|e| e.resolved_number.as_str())
+                })
+                .unwrap_or("1");
+            emit_text_run("(", &[], out);
+            emit_bookmarked_seq_field(state, label, "Equation", cached_num, false, out);
+            emit_text_run(")", &[], out);
+        }
+        out.push_str("</w:p></w:tc></w:tr>");
+    }
+
+    out.push_str("</w:tbl>\n");
+}
+
+/// Emite uma equação numerada em tabela sem bordas de 3 colunas (equação centralizada + número `(X)` à direita)
+/// usando campo dinâmico `SEQ Equation \* ARABIC` envolvido por Bookmark.
+fn emit_numbered_equation_table(
+    state: &mut EmitState<'_>,
+    omml_para_xml: &str,
+    label: Option<&str>,
+    resolved_number: Option<&str>,
+    out: &mut String,
+) {
+    let table_w = state.content_width_twips;
+    let side_w = (table_w / 9).clamp(640, 1000);
+    let center_w = table_w.saturating_sub(2 * side_w);
+    let cached_num = resolved_number
+        .or_else(|| {
+            label
+                .and_then(|k| state.doc.labels.get(k))
+                .map(|e| e.resolved_number.as_str())
+        })
+        .unwrap_or("1");
+
+    out.push_str("<w:tbl><w:tblPr>");
+    out.push_str(&format!(
+        r#"<w:tblW w:w="{table_w}" w:type="dxa"/><w:tblLayout w:type="fixed"/>"#
+    ));
+    out.push_str(
+        r#"<w:tblBorders>
+      <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+    </w:tblBorders></w:tblPr>"#,
+    );
+    out.push_str(&format!(
+        r#"<w:tblGrid><w:gridCol w:w="{side_w}"/><w:gridCol w:w="{center_w}"/><w:gridCol w:w="{side_w}"/></w:tblGrid>"#
+    ));
+    out.push_str("<w:tr>");
+
+    // Coluna 1 (espaçador esquerdo)
+    out.push_str(&format!(
+        r#"<w:tc><w:tcPr><w:tcW w:w="{side_w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p/></w:tc>"#
+    ));
+
+    // Coluna 2 (equação OMML centralizada)
+    out.push_str(&format!(
+        r#"<w:tc><w:tcPr><w:tcW w:w="{center_w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="120" w:after="110"/></w:pPr>"#
+    ));
+    out.push_str(omml_para_xml);
+    out.push_str("</w:p></w:tc>");
+
+    // Coluna 3 (número `(X)` alinhado à direita com campo SEQ + Bookmark)
+    out.push_str(&format!(
+        r#"<w:tc><w:tcPr><w:tcW w:w="{side_w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="120" w:after="110"/></w:pPr>"#
+    ));
+    emit_text_run("(", &[], out);
+    emit_bookmarked_seq_field(state, label, "Equation", cached_num, false, out);
+    emit_text_run(")", &[], out);
+    out.push_str("</w:p></w:tc></w:tr></w:tbl>\n");
+}
+
+fn emit_table_block(
+    state: &mut EmitState<'_>,
+    label: Option<&str>,
+    caption: Option<&[Inline]>,
+    booktabs: bool,
+    rows: &[tex2docx_ir::TableRow],
+    out: &mut String,
+) {
+    // Legenda da tabela acima com SEQ Table + Bookmark (usando \tablename real do TeX!)
+    if caption.is_some() || label.is_some() {
+        let cached = label
+            .and_then(|l| state.doc.labels.get(l))
+            .map(|e| e.resolved_number.as_str())
+            .unwrap_or("1");
+        let bold_caption_prefix = !state.latex_faithful;
+        let prefix_marks: &[TextMark] = if bold_caption_prefix {
+            &[TextMark::Bold]
+        } else {
+            &[]
+        };
+        let tab_word = format!("{} ", state.table_label);
+        out.push_str(r#"<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr>"#);
+        emit_text_run(&tab_word, prefix_marks, out);
+        emit_bookmarked_seq_field(state, label, "Table", cached, bold_caption_prefix, out);
+        if let Some(cap) = caption {
+            emit_text_run(": ", prefix_marks, out);
+            emit_inlines(state, cap, out);
+        }
+        out.push_str("</w:p>\n");
+    }
+
+    // Calcula largura máxima considerando células mescladas verticalmente (grade 2D)
+    let mut grid_cols: usize = 1;
+    let mut active_spans: Vec<(usize, u32)> = Vec::new(); // (remaining_rows, colspan_owner_col)
+    for row in rows {
+        let occupied: usize = active_spans.iter().filter(|(rem, _)| *rem > 0).count();
+        let row_new_cols: usize = row.cells.iter().map(|c| c.colspan as usize).sum();
+        grid_cols = grid_cols.max(occupied + row_new_cols);
+        active_spans.resize(grid_cols, (0, 0));
+
+        let mut col_idx = 0usize;
+        for cell in &row.cells {
+            while col_idx < grid_cols && active_spans[col_idx].0 > 0 {
+                col_idx += 1;
+            }
+            if col_idx + cell.colspan as usize > grid_cols {
+                grid_cols = col_idx + cell.colspan as usize;
+                active_spans.resize(grid_cols, (0, 0));
+            }
+            if cell.rowspan > 1 {
+                for slot in &mut active_spans[col_idx..col_idx + cell.colspan as usize] {
+                    *slot = (cell.rowspan as usize, cell.colspan);
+                }
+            }
+            col_idx += cell.colspan as usize;
+        }
+        for slot in &mut active_spans {
+            if slot.0 > 0 {
+                slot.0 -= 1;
+            }
+        }
+    }
+
+    let max_cols = grid_cols.max(1) as u32;
+    let table_w = state.content_width_twips;
+    let col_w = table_w / max_cols;
+    let use_autofit = state.latex_faithful && booktabs;
+
+    out.push_str("<w:tbl><w:tblPr>");
+    if use_autofit {
+        out.push_str(r#"<w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="autofit"/>"#);
+    } else {
+        out.push_str(&format!(r#"<w:tblW w:w="{table_w}" w:type="dxa"/>"#));
+    }
+    out.push_str(r#"<w:jc w:val="center"/>"#);
+    if booktabs {
+        out.push_str(
+            r#"<w:tblBorders>
+      <w:top w:val="single" w:sz="6" w:space="0" w:color="000000"/>
+      <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/>
+      <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+      <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+    </w:tblBorders>"#,
+        );
+    } else {
+        out.push_str(
+            r#"<w:tblBorders>
+      <w:top w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>
+      <w:left w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>
+      <w:bottom w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>
+      <w:right w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>
+      <w:insideH w:val="single" w:sz="4" w:space="0" w:color="D9D9D9"/>
+      <w:insideV w:val="single" w:sz="4" w:space="0" w:color="D9D9D9"/>
+    </w:tblBorders>"#,
+        );
+    }
+    out.push_str(
+        r#"<w:tblCellMar>
+      <w:top w:w="20" w:type="dxa"/>
+      <w:left w:w="120" w:type="dxa"/>
+      <w:bottom w:w="20" w:type="dxa"/>
+      <w:right w:w="120" w:type="dxa"/>
+    </w:tblCellMar></w:tblPr><w:tblGrid>"#,
+    );
+    for _ in 0..max_cols {
+        out.push_str(&format!(r#"<w:gridCol w:w="{col_w}"/>"#));
+    }
+    out.push_str("</w:tblGrid>");
+
+    // Grade de ocupação 2D para emitir `<w:vMerge/>` de continuação exata nas linhas cobertas por `rowspan > 1`
+    let mut vmerge_remaining: Vec<u32> = vec![0; max_cols as usize];
+    let mut vmerge_colspan: Vec<u32> = vec![1; max_cols as usize];
+
+    for row in rows {
+        out.push_str("<w:tr>");
+        if row.is_header {
+            out.push_str("<w:trPr><w:tblHeader/></w:trPr>");
+        }
+        let mut col_idx: usize = 0;
+        let mut cell_iter = row.cells.iter().peekable();
+
+        while col_idx < max_cols as usize {
+            if vmerge_remaining[col_idx] > 0 {
+                let span = vmerge_colspan[col_idx].max(1);
+                let cell_w = col_w * span;
+                out.push_str("<w:tc><w:tcPr>");
+                if use_autofit {
+                    out.push_str(r#"<w:tcW w:w="0" w:type="auto"/>"#);
+                } else {
+                    out.push_str(&format!(r#"<w:tcW w:w="{cell_w}" w:type="dxa"/>"#));
+                }
+                if span > 1 {
+                    out.push_str(&format!(r#"<w:gridSpan w:val="{span}"/>"#));
+                }
+                out.push_str("<w:vMerge/><w:vAlign w:val=\"center\"/>");
+                out.push_str("</w:tcPr><w:p/></w:tc>");
+
+                for offset in 0..span as usize {
+                    if col_idx + offset < vmerge_remaining.len() {
+                        vmerge_remaining[col_idx + offset] =
+                            vmerge_remaining[col_idx + offset].saturating_sub(1);
+                    }
+                }
+                col_idx += span as usize;
+                continue;
+            }
+
+            let Some(cell) = cell_iter.next() else {
+                if use_autofit {
+                    out.push_str(
+                        r#"<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p/></w:tc>"#,
+                    );
+                } else {
+                    out.push_str(&format!(
+                        r#"<w:tc><w:tcPr><w:tcW w:w="{col_w}" w:type="dxa"/></w:tcPr><w:p/></w:tc>"#
+                    ));
+                }
+                col_idx += 1;
+                continue;
+            };
+
+            let cell_w = col_w * cell.colspan;
+            out.push_str("<w:tc><w:tcPr>");
+            if use_autofit {
+                out.push_str(r#"<w:tcW w:w="0" w:type="auto"/>"#);
+            } else {
+                out.push_str(&format!(r#"<w:tcW w:w="{cell_w}" w:type="dxa"/>"#));
+            }
+            if cell.colspan > 1 {
+                out.push_str(&format!(r#"<w:gridSpan w:val="{}"/>"#, cell.colspan));
+            }
+            if cell.rowspan > 1 {
+                out.push_str(r#"<w:vMerge w:val="restart"/>"#);
+                for offset in 0..cell.colspan as usize {
+                    if col_idx + offset < vmerge_remaining.len() {
+                        vmerge_remaining[col_idx + offset] = cell.rowspan - 1;
+                        vmerge_colspan[col_idx + offset] = cell.colspan;
+                    }
+                }
+            }
+            if booktabs && row.is_header {
+                out.push_str(
+                    r#"<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>"#,
+                );
+            }
+            out.push_str(r#"<w:vAlign w:val="center"/>"#);
+            out.push_str("</w:tcPr>");
+
+            if cell.blocks.is_empty() {
+                out.push_str("<w:p/>");
+            } else {
+                let force_header_bold = row.is_header && !state.latex_faithful;
+                for b in &cell.blocks {
+                    if let Block::Paragraph { content, .. } = b {
+                        let final_content: Vec<Inline> = if force_header_bold {
+                            content
+                                .iter()
+                                .map(|inl| match inl {
+                                    Inline::Text { text, marks } => {
+                                        let mut m = marks.clone();
+                                        if !m.contains(&TextMark::Bold) {
+                                            m.push(TextMark::Bold);
+                                        }
+                                        Inline::Text {
+                                            text: text.clone(),
+                                            marks: m,
+                                        }
+                                    }
+                                    other => other.clone(),
+                                })
+                                .collect()
+                        } else {
+                            content.clone()
+                        };
+                        emit_table_cell_paragraph(state, cell.align, &final_content, out);
+                    } else {
+                        emit_block(state, b, Some(cell.align), out);
+                    }
+                }
+            }
+            out.push_str("</w:tc>");
+            col_idx += cell.colspan as usize;
+        }
+        out.push_str("</w:tr>");
+    }
+
+    out.push_str("</w:tbl>\n");
+    state.last_block_was_float = true;
+}
+
+/// Parágrafo dedicado para células de tabela: zera recuo de primeira linha (`firstLine="0"`)
+/// e usa espaçamento compacto fiel ao `booktabs` do LaTeX (zero padding extra).
+fn emit_table_cell_paragraph(
+    state: &mut EmitState<'_>,
+    align: TextAlign,
+    inlines: &[Inline],
+    out: &mut String,
+) {
+    let jc = match align {
+        TextAlign::Left => "left",
+        TextAlign::Center => "center",
+        TextAlign::Right => "right",
+    };
+    if state.latex_faithful {
+        out.push_str(&format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="{jc}"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="289" w:lineRule="atLeast"/></w:pPr>"#
+        ));
+    } else {
+        out.push_str(&format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="{jc}"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>"#
+        ));
+    }
+    emit_inlines(state, inlines, out);
+    out.push_str("</w:p>\n");
+}
+
+fn emit_simple_paragraph(
+    state: &mut EmitState<'_>,
+    style: Option<&str>,
+    align: Option<TextAlign>,
+    list_num_id: Option<u32>,
+    first_line_indent_twips: Option<u32>,
+    inlines: &[Inline],
+    out: &mut String,
+) {
+    out.push_str("<w:p>");
+    if style.is_some()
+        || align.is_some()
+        || list_num_id.is_some()
+        || first_line_indent_twips.is_some()
+    {
+        out.push_str("<w:pPr>");
+        if let Some(st) = style {
+            out.push_str(&format!(r#"<w:pStyle w:val="{}"/>"#, xml_escape(st)));
+        }
+        if let Some(num_id) = list_num_id {
+            out.push_str(&format!(
+                r#"<w:numPr><w:ilvl w:val="0"/><w:numId w:val="{num_id}"/></w:numPr>"#
+            ));
+        }
+        if let Some(al) = align {
+            let val = match al {
+                TextAlign::Left => "left",
+                TextAlign::Center => "center",
+                TextAlign::Right => "right",
+            };
+            out.push_str(&format!(r#"<w:jc w:val="{val}"/>"#));
+        }
+        if let Some(fl) = first_line_indent_twips {
+            out.push_str(&format!(r#"<w:ind w:firstLine="{fl}"/>"#));
+        }
+        out.push_str("</w:pPr>");
+    }
+    emit_inlines(state, inlines, out);
+    out.push_str("</w:p>\n");
+}
+
+fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String) {
+    for inl in inlines {
+        match inl {
+            Inline::Text { text, marks } => {
+                if text.contains('\n') {
+                    for (idx, part) in text.split('\n').enumerate() {
+                        if idx > 0 {
+                            out.push_str("<w:r><w:br/></w:r>");
+                        }
+                        if !part.is_empty() {
+                            emit_text_run_styled(
+                                part,
+                                marks,
+                                &state.mono_font,
+                                &state.math_font,
+                                out,
+                            );
+                        }
+                    }
+                } else if !text.is_empty() {
+                    emit_text_run_styled(text, marks, &state.mono_font, &state.math_font, out);
+                }
+            }
+            Inline::MathInline { latex, .. } => {
+                let omml = latex_to_omml_inline(latex);
+                state.diagnostics.extend(omml.diagnostics);
+                let xml = if state.math_font != "Cambria Math" {
+                    omml.xml.replace("Cambria Math", &state.math_font)
+                } else {
+                    omml.xml
+                };
+                out.push_str(&xml);
+            }
+            Inline::CrossRef {
+                target_label,
+                ref_kind,
+                fallback_text,
+            } => {
+                emit_cross_ref_field(
+                    state,
+                    target_label,
+                    *ref_kind,
+                    fallback_text.as_deref(),
+                    out,
+                );
+            }
+            Inline::Citation {
+                keys,
+                rendered_text,
+            } => {
+                let txt = rendered_text
+                    .clone()
+                    .unwrap_or_else(|| format!("[{}]", keys.join(", ")));
+                emit_text_run(&txt, &[], out);
+            }
+            Inline::Link { url, content } => {
+                let rid = state.alloc_hyperlink(url);
+                out.push_str(&format!(r#"<w:hyperlink r:id="{rid}" w:history="1">"#));
+                for child in content {
+                    match child {
+                        Inline::Text { text, marks } => {
+                            out.push_str("<w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/>");
+                            emit_mark_rpr(marks, &state.mono_font, out);
+                            out.push_str(r#"</w:rPr><w:t xml:space="preserve">"#);
+                            out.push_str(&xml_escape(text));
+                            out.push_str("</w:t></w:r>");
+                        }
+                        other => emit_inlines(state, std::slice::from_ref(other), out),
+                    }
+                }
+                out.push_str("</w:hyperlink>");
+            }
+            Inline::Footnote { blocks } => {
+                let fn_id = state.alloc_footnote(blocks);
+                out.push_str(&format!(
+                    r#"<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="{fn_id}"/></w:r>"#
+                ));
+            }
+        }
+    }
+}
+
+/// Emite um campo `SEQ <seq_name> \* ARABIC` envolvido em `<w:bookmarkStart>/<w:bookmarkEnd>`.
+fn emit_bookmarked_seq_field(
+    state: &mut EmitState<'_>,
+    label: Option<&str>,
+    seq_name: &str,
+    cached_value: &str,
+    bold: bool,
+    out: &mut String,
+) {
+    let bm = label.map(|lbl| {
+        let id = state.alloc_bookmark_num();
+        let name = xml_escape(&state.bookmark_name_for_label(lbl));
+        (id, name)
+    });
+
+    if let Some((id, ref name)) = bm {
+        out.push_str(&format!(
+            r#"<w:bookmarkStart w:id="{id}" w:name="{name}"/>"#
+        ));
+    }
+
+    let marks: &[TextMark] = if bold { &[TextMark::Bold] } else { &[] };
+    emit_complex_field(
+        &format!(" SEQ {seq_name} \\* ARABIC "),
+        cached_value,
+        marks,
+        out,
+    );
+
+    if let Some((id, _)) = bm {
+        out.push_str(&format!(r#"<w:bookmarkEnd w:id="{id}"/>"#));
+    }
+}
+
+/// Emite um campo `REF <bookmark_id> \h` pré-populado com o valor exato do `.aux`.
+fn emit_cross_ref_field(
+    state: &mut EmitState<'_>,
+    target_label: &str,
+    ref_kind: RefKind,
+    fallback_text: Option<&str>,
+    out: &mut String,
+) {
+    let entry = state.doc.labels.get(target_label);
+    let raw_num = entry
+        .map(|e| e.resolved_number.as_str())
+        .or(fallback_text)
+        .unwrap_or("??");
+
+    let bm_name = entry
+        .map(|e| e.bookmark_id.clone())
+        .unwrap_or_else(|| make_bookmark_id(target_label));
+
+    let wrap_parens = matches!(ref_kind, RefKind::Eqref);
+    let cached_inner = if wrap_parens {
+        raw_num
+            .strip_prefix('(')
+            .and_then(|s| s.strip_suffix(')'))
+            .unwrap_or(raw_num)
+    } else {
+        raw_num
+    };
+
+    if wrap_parens {
+        emit_text_run("(", &[], out);
+    }
+
+    if entry.is_some() {
+        emit_complex_field(
+            &format!(" REF {bm_name} \\h \\* CHARFORMAT "),
+            cached_inner,
+            &[],
+            out,
+        );
+    } else {
+        emit_text_run(cached_inner, &[], out);
+    }
+
+    if wrap_parens {
+        emit_text_run(")", &[], out);
+    }
+}
+
+fn emit_complex_field(instr: &str, cached_value: &str, marks: &[TextMark], out: &mut String) {
+    let rpr = if marks.is_empty() {
+        String::new()
+    } else {
+        let mut s = String::from("<w:rPr>");
+        emit_mark_rpr(marks, "Courier New", &mut s);
+        s.push_str("</w:rPr>");
+        s
+    };
+    out.push_str(&format!(
+        r#"<w:r>{rpr}<w:fldChar w:fldCharType="begin"/></w:r>"#
+    ));
+    out.push_str(&format!(r#"<w:r>{rpr}<w:instrText xml:space="preserve">"#));
+    out.push_str(&xml_escape(instr));
+    out.push_str("</w:instrText></w:r>");
+    out.push_str(&format!(
+        r#"<w:r>{rpr}<w:fldChar w:fldCharType="separate"/></w:r>"#
+    ));
+    emit_text_run(cached_value, marks, out);
+    out.push_str(&format!(
+        r#"<w:r>{rpr}<w:fldChar w:fldCharType="end"/></w:r>"#
+    ));
+}
+
+fn emit_text_run(text: &str, marks: &[TextMark], out: &mut String) {
+    emit_text_run_styled(text, marks, "Courier New", "Cambria Math", out);
+}
+
+fn emit_text_run_styled(
+    text: &str,
+    marks: &[TextMark],
+    mono_font: &str,
+    math_font: &str,
+    out: &mut String,
+) {
+    // Substitui U+25FB (◻, que o macOS renderiza como emoji cinza) por U+25A1 (□, Q.E.D. nítido)
+    if text.contains('\u{25FB}') {
+        let mf = xml_escape(math_font);
+        let mut segments = text.split('\u{25FB}').peekable();
+        while let Some(seg) = segments.next() {
+            if !seg.is_empty() {
+                emit_plain_text_run(seg, marks, mono_font, out);
+            }
+            if segments.peek().is_some() {
+                out.push_str(&format!(
+                    r#"<w:r><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="{mf}" w:hAnsi="{mf}"/></w:rPr><w:t xml:space="preserve">□</w:t></w:r>"#
+                ));
+            }
+        }
+        return;
+    }
+    emit_plain_text_run(text, marks, mono_font, out);
+}
+
+fn emit_plain_text_run(text: &str, marks: &[TextMark], mono_font: &str, out: &mut String) {
+    // Em parágrafos justificados no Word, U+00A0 (vindo do `~` do LaTeX) não estica como no TeX,
+    // deixando `Conforme (1)` colado e esticando exageradamente `(1)   e (2)`. Normalizamos para
+    // espaço comum em prosa (preservando código `\texttt`).
+    let normalized;
+    let slice = if !marks.contains(&TextMark::Code) && text.contains('\u{00A0}') {
+        normalized = text.replace('\u{00A0}', " ");
+        normalized.as_str()
+    } else {
+        text
+    };
+    out.push_str("<w:r>");
+    if !marks.is_empty() {
+        out.push_str("<w:rPr>");
+        emit_mark_rpr(marks, mono_font, out);
+        out.push_str("</w:rPr>");
+    }
+    out.push_str(r#"<w:t xml:space="preserve">"#);
+    out.push_str(&xml_escape(slice));
+    out.push_str("</w:t></w:r>");
+}
+
+fn emit_mark_rpr(marks: &[TextMark], mono_font: &str, out: &mut String) {
+    for mark in marks {
+        match mark {
+            TextMark::Bold => out.push_str("<w:b/>"),
+            TextMark::Italic => out.push_str("<w:i/>"),
+            TextMark::Underline => out.push_str(r#"<w:u w:val="single"/>"#),
+            TextMark::Code => {
+                let mf = xml_escape(mono_font);
+                out.push_str(&format!(
+                    r#"<w:rFonts w:ascii="{mf}" w:hAnsi="{mf}" w:cs="{mf}"/>"#
+                ));
+            }
+            TextMark::Superscript => out.push_str(r#"<w:vertAlign w:val="superscript"/>"#),
+            TextMark::Subscript => out.push_str(r#"<w:vertAlign w:val="subscript"/>"#),
+            TextMark::Smallcaps => out.push_str("<w:smallCaps/>"),
+        }
+    }
+}

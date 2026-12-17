@@ -1,0 +1,6 @@
+.DS_Store
+._*
+/core/target/
+/tests/output/
+.env
+.env.*

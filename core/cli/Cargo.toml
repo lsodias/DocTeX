@@ -1,0 +1,21 @@
+[package]
+name = "tex2docx-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Interface de linha de comando do compilador LaTeX -> DOCX (tex2docx)."
+
+[[bin]]
+name = "tex2docx"
+path = "src/main.rs"
+
+[dependencies]
+tex2docx-ir = { path = "../ir" }
+tex2docx-tex-runner = { path = "../tex-runner" }
+tex2docx-frontend-tex = { path = "../frontend-tex" }
+tex2docx-ooxml-emitter = { path = "../ooxml-emitter" }
+serde_json.workspace = true
+
+[dev-dependencies]
+zip.workspace = true

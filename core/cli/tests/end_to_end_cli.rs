@@ -1,0 +1,448 @@
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use zip::ZipArchive;
+
+fn cli_bin() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_tex2docx"))
+}
+
+fn fixture_minimal() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/01-minimal/main.tex")
+}
+
+fn fixture_tikz() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/02-graphics-tikz/main.tex")
+}
+
+fn fixture_academic() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/03-academic-full/main.tex")
+}
+
+fn fixture_advanced() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/04-advanced-templates/main.tex")
+}
+
+fn assert_xml_valid(name: &str, bytes: &[u8]) {
+    let mut child = Command::new("xmllint")
+        .args(["--noout", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("xmllint deve estar disponível");
+
+    child.stdin.take().unwrap().write_all(bytes).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "xmllint rejeitou '{name}': {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+fn cli_doctor_passes_in_current_environment() {
+    let out = Command::new(cli_bin()).arg("doctor").output().unwrap();
+    assert!(
+        out.status.success(),
+        "tex2docx doctor falhou: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("lualatex"));
+    assert!(stdout.contains("pandoc"));
+}
+
+#[test]
+fn cli_inspect_emits_valid_ir_json_for_minimal_fixture() {
+    let out = Command::new(cli_bin())
+        .arg("inspect")
+        .arg(fixture_minimal())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "tex2docx inspect falhou: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let json: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("stdout de inspect deve ser JSON válido");
+    assert_eq!(json["schema_version"], "1.0");
+    assert_eq!(json["labels"].as_object().unwrap().len(), 4);
+}
+
+#[test]
+fn cli_compile_builds_valid_docx_end_to_end_from_minimal_fixture() {
+    let tmp_dir = std::env::temp_dir().join(format!("tex2docx-cli-e2e-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+
+    let docx_out = tmp_dir.join("01-minimal.docx");
+    let report_out = tmp_dir.join("report.json");
+
+    let out = Command::new(cli_bin())
+        .arg("compile")
+        .arg(fixture_minimal())
+        .arg("-o")
+        .arg(&docx_out)
+        .arg("--report")
+        .arg(&report_out)
+        .output()
+        .unwrap();
+
+    assert!(
+        out.status.success(),
+        "tex2docx compile falhou!\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(docx_out.is_file());
+    assert!(report_out.is_file());
+
+    // Valida integridade ZIP + xmllint em TODOS os arquivos internos do .docx
+    let file = File::open(&docx_out).unwrap();
+    let mut archive = ZipArchive::new(file).expect(".docx gerado deve ser um ZIP íntegro");
+    let mut doc_xml = String::new();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry.name().to_string();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        assert_xml_valid(&name, &buf);
+        if name == "word/document.xml" {
+            doc_xml = String::from_utf8(buf).unwrap();
+        }
+    }
+
+    // Verifica conteúdo real da fixture 01-minimal no XML do Word
+    assert!(doc_xml.contains("<m:oMath>"));
+    assert!(doc_xml.contains("<m:oMathPara>"));
+    assert!(doc_xml.contains('∫'));
+    assert!(doc_xml.contains('π'));
+    assert!(doc_xml.contains('α'));
+    assert!(doc_xml.contains("SEQ Equation \\* ARABIC"));
+    assert!(doc_xml.contains("SEQ Table \\* ARABIC"));
+    assert!(doc_xml.contains("REF "));
+    assert!(doc_xml.contains("Equações OMML"));
+
+    // Relatório JSON válido e sem erros
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_out).unwrap()).unwrap();
+    assert!(report.is_array());
+    assert!(
+        !report
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["severity"] == "error")
+    );
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn cli_compile_embeds_tikz_as_svg_blip_plus_png_fallback_with_valid_xml() {
+    let tmp_dir =
+        std::env::temp_dir().join(format!("tex2docx-cli-tikz-e2e-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+
+    let docx_out = tmp_dir.join("02-graphics-tikz.docx");
+    let report_out = tmp_dir.join("report.json");
+
+    let out = Command::new(cli_bin())
+        .arg("compile")
+        .arg(fixture_tikz())
+        .arg("-o")
+        .arg(&docx_out)
+        .arg("--report")
+        .arg(&report_out)
+        .output()
+        .unwrap();
+
+    assert!(
+        out.status.success(),
+        "tex2docx compile falhou na fixture TikZ!\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let file = File::open(&docx_out).unwrap();
+    let mut archive = ZipArchive::new(file).expect(".docx TikZ deve ser um ZIP íntegro");
+    let mut doc_xml = String::new();
+    let mut svg_count = 0usize;
+    let mut png_count = 0usize;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry.name().to_string();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+
+        if name.ends_with(".xml") || name.ends_with(".rels") || name.ends_with(".svg") {
+            assert_xml_valid(&name, &buf);
+        }
+        if name.starts_with("word/media/") && name.ends_with(".svg") {
+            svg_count += 1;
+        } else if name.starts_with("word/media/") && name.ends_with(".png") {
+            assert!(buf.starts_with(b"\x89PNG\r\n\x1a\n"));
+            png_count += 1;
+        } else if name == "word/document.xml" {
+            doc_xml = String::from_utf8(buf).unwrap();
+        }
+    }
+
+    assert_eq!(svg_count, 2, "esperados 2 SVGs embutidos em word/media/");
+    assert_eq!(
+        png_count, 2,
+        "esperados 2 PNGs fallback embutidos em word/media/"
+    );
+    assert_eq!(
+        doc_xml.matches("<asvg:svgBlip").count(),
+        2,
+        "ambas as figuras devem usar asvg:svgBlip"
+    );
+    assert_eq!(
+        doc_xml.matches("SEQ Figure \\* ARABIC").count(),
+        2,
+        "ambas as figuras devem possuir campo SEQ Figure"
+    );
+    assert!(doc_xml.contains("REF "));
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn cli_compile_academic_full_fixture_validates_all_counters_theorems_and_bibtex() {
+    let tmp_dir =
+        std::env::temp_dir().join(format!("tex2docx-cli-acad-e2e-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+
+    let docx_out = tmp_dir.join("03-academic-full.docx");
+    let report_out = tmp_dir.join("report.json");
+
+    let out = Command::new(cli_bin())
+        .arg("compile")
+        .arg(fixture_academic())
+        .arg("-o")
+        .arg(&docx_out)
+        .arg("--report")
+        .arg(&report_out)
+        .output()
+        .unwrap();
+
+    assert!(
+        out.status.success(),
+        "tex2docx compile falhou na fixture acadêmica!\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let file = File::open(&docx_out).unwrap();
+    let mut archive = ZipArchive::new(file).expect(".docx acadêmico deve ser ZIP íntegro");
+    let mut doc_xml = String::new();
+    let mut svg_count = 0usize;
+    let mut png_count = 0usize;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry.name().to_string();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+
+        if name.ends_with(".xml") || name.ends_with(".rels") || name.ends_with(".svg") {
+            assert_xml_valid(&name, &buf);
+        }
+        if name.starts_with("word/media/") && name.ends_with(".svg") {
+            svg_count += 1;
+        } else if name.starts_with("word/media/") && name.ends_with(".png") {
+            png_count += 1;
+        } else if name == "word/document.xml" {
+            doc_xml = String::from_utf8(buf).unwrap();
+        }
+    }
+
+    assert_eq!(svg_count, 1);
+    assert_eq!(png_count, 1);
+    assert_eq!(doc_xml.matches("SEQ Equation \\* ARABIC").count(), 3);
+    assert_eq!(doc_xml.matches("SEQ Theorem \\* ARABIC").count(), 2);
+    assert_eq!(doc_xml.matches("SEQ Figure \\* ARABIC").count(), 1);
+    assert_eq!(doc_xml.matches("SEQ Table \\* ARABIC").count(), 1);
+    assert!(doc_xml.contains("Teorema"));
+    assert!(doc_xml.contains("Identidade Pitagórica"));
+    assert!(doc_xml.contains("Demonstração"));
+    assert!(doc_xml.contains("Donald E. Knuth"));
+    assert!(doc_xml.contains("Leslie Lamport"));
+    assert!(doc_xml.contains("Ulrike Fischer"));
+    assert!(
+        !doc_xml.contains("\\cite{"),
+        "nenhum comando \\cite bruto deve vazar no document.xml"
+    );
+    assert!(
+        !doc_xml.contains('\u{25FB}'),
+        "U+25FB (emoji cinza no macOS) deve ser normalizado para □ (U+25A1) em Cambria Math"
+    );
+    assert!(doc_xml.contains('\u{25A1}'));
+
+    // Valida fidelidade 1:1 com o PDF compilado pelo LuaLaTeX (sem tradução indevida!)
+    assert!(
+        doc_xml.contains(">Abstract<"),
+        "sem babel, deve emitir 'Abstract' fiel ao .tex"
+    );
+    assert!(
+        doc_xml.contains(">Figure <"),
+        "sem babel, deve emitir 'Figure' fiel ao .tex"
+    );
+    assert!(
+        doc_xml.contains(">Table <"),
+        "sem babel, deve emitir 'Table' fiel ao .tex"
+    );
+    assert!(
+        doc_xml.contains(">References<"),
+        "sem babel, deve emitir 'References' fiel ao .tex"
+    );
+    assert!(
+        doc_xml.contains(r#"<w:tblLayout w:type="autofit"/>"#),
+        "tabela booktabs deve usar autofit como no LaTeX"
+    );
+    assert!(
+        doc_xml.contains(r#"w:left="2058""#),
+        "margem esquerda deve espelhar a geometria real do LuaLaTeX (103.27pt)"
+    );
+    assert!(doc_xml.contains(r#"<w:footerReference w:type="default" r:id="rId5"/>"#));
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_out).unwrap()).unwrap();
+    assert!(
+        !report
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["severity"] == "error")
+    );
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn cli_templates_abnt_and_ieee_compile_advanced_align_and_vmerge_tables() {
+    let tmp_dir = std::env::temp_dir().join(format!("tex2docx-cli-tpl-e2e-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    let tpl_dir = tmp_dir.join("templates");
+    fs::create_dir_all(&tpl_dir).unwrap();
+
+    // 1. Gera os 3 templates de referência (.docx) e valida todos com xmllint
+    let gen_out = Command::new(cli_bin())
+        .arg("generate-templates")
+        .arg(&tpl_dir)
+        .output()
+        .unwrap();
+    assert!(
+        gen_out.status.success(),
+        "generate-templates falhou: {}",
+        String::from_utf8_lossy(&gen_out.stderr)
+    );
+    let abnt_tpl = tpl_dir.join("abnt.docx");
+    let ieee_tpl = tpl_dir.join("ieee.docx");
+    assert!(abnt_tpl.is_file());
+    assert!(ieee_tpl.is_file());
+
+    // 2. Compila a mesma fixture avançada com ABNT e IEEE via --template
+    let abnt_docx = tmp_dir.join("out-abnt.docx");
+    let ieee_docx = tmp_dir.join("out-ieee.docx");
+
+    for (tpl, out_path) in [(&abnt_tpl, &abnt_docx), (&ieee_tpl, &ieee_docx)] {
+        let out = Command::new(cli_bin())
+            .arg("compile")
+            .arg(fixture_advanced())
+            .arg("--template")
+            .arg(tpl)
+            .arg("-o")
+            .arg(out_path)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "compile com template {:?} falhou!\nstdout: {}\nstderr: {}",
+            tpl,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    // 3. Inspeciona ambos os .docx com xmllint e asserções de layout + align + vMerge
+    let read_parts = |path: &PathBuf| -> (String, String) {
+        let mut archive = ZipArchive::new(File::open(path).unwrap()).unwrap();
+        let mut doc_xml = String::new();
+        let mut styles_xml = String::new();
+        for i in 0..archive.len() {
+            let mut entry = archive.by_index(i).unwrap();
+            let name = entry.name().to_string();
+            let mut buf = Vec::new();
+            entry.read_to_end(&mut buf).unwrap();
+            if name.ends_with(".xml") || name.ends_with(".rels") {
+                assert_xml_valid(&name, &buf);
+            }
+            if name == "word/document.xml" {
+                doc_xml = String::from_utf8(buf).unwrap();
+            } else if name == "word/styles.xml" {
+                styles_xml = String::from_utf8(buf).unwrap();
+            }
+        }
+        (doc_xml, styles_xml)
+    };
+
+    let (abnt_doc, abnt_styles) = read_parts(&abnt_docx);
+    let (ieee_doc, ieee_styles) = read_parts(&ieee_docx);
+
+    // Verifica diferenças reais dos templates aplicados
+    assert!(
+        abnt_doc.contains(r#"w:left="1701""#),
+        "ABNT deve ter margem esquerda 3cm (1701 twips)"
+    );
+    assert!(
+        abnt_styles.contains(r#"w:line="360""#),
+        "ABNT deve ter espaçamento 1,5 (360)"
+    );
+    assert!(
+        ieee_doc.contains(r#"<w:cols w:num="2""#),
+        "IEEE deve ter layout de 2 colunas"
+    );
+    assert!(
+        ieee_styles.contains(r#"<w:smallCaps/>"#),
+        "IEEE deve ter Heading1 em Versalete"
+    );
+
+    // Verifica align multi-label (2 numeradas + 1 \nonumber) e operadores avançados OMML
+    assert_eq!(
+        abnt_doc.matches("SEQ Equation \\* ARABIC").count(),
+        2,
+        "align com 2 \\label e 1 \\nonumber deve gerar exatamente 2 campos SEQ Equation"
+    );
+    assert!(abnt_doc.contains("<m:groupChr>"));
+    assert!(abnt_doc.contains("<m:limUpp>"));
+    assert!(abnt_doc.contains(r#"<m:strikeBLTR m:val="1"/>"#));
+    assert!(abnt_doc.contains(r#"\* CHARFORMAT"#));
+
+    // Verifica mesclagem horizontal (gridSpan) E vertical completa (vMerge restart + continuação)
+    assert!(abnt_doc.contains(r#"<w:gridSpan w:val="2"/>"#));
+    assert!(abnt_doc.contains(r#"<w:vMerge w:val="restart"/>"#));
+    assert!(abnt_doc.contains("<w:vMerge/>"));
+
+    // Regressões dos ajustes visuais do Word (IEEE título 1 col, zero indent em célula, espaços em \text{})
+    assert!(
+        ieee_doc.contains(r#"<w:cols w:num="1"/>"#),
+        "IEEE deve colocar Título/Autores em seção de 1 coluna antes das 2 colunas"
+    );
+    assert!(abnt_doc.contains(r#"w:firstLine="0""#));
+    assert!(abnt_doc.contains(" termos"));
+    assert!(abnt_doc.contains("parte fixa"));
+    assert!(ieee_styles.contains(r#"w:val="pt-BR""#));
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}

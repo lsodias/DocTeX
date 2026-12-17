@@ -1,0 +1,17 @@
+[package]
+name = "tex2docx-frontend-tex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Frontend TeX v1: pré-processador LaTeX + adapter Pandoc JSON AST enriquecido com .aux/.bbl para IR Canônica."
+
+[dependencies]
+tex2docx-ir = { path = "../ir" }
+tex2docx-tex-runner = { path = "../tex-runner" }
+tex2docx-graphics = { path = "../graphics" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true
