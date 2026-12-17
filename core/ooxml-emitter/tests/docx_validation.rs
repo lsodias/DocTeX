@@ -222,7 +222,10 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
     let mut rels_text = String::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .expect("nome inválido no pacote DOCX")
+            .into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
         assert_xml_valid(&name, &buf);

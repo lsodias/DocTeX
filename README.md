@@ -4,6 +4,52 @@ Compilador **open-source, gratuito e multiplataforma (macOS, Windows e Linux)** 
 
 > **Foco do projeto:** Compilar diretamente projetos `.tex` para `.docx` nativo — com equações **OMML** editáveis, numeração e referências cruzadas dinâmicas (`SEQ`/`Bookmark`/`REF`), bibliografia resolvida e gráficos vetoriais (`SVG + PNG`) — usando o motor TeX real como fonte de verdade (*ground truth*).
 
+## Primeira conversão
+
+O executável atual é `tex2docx`. Use Git, Rust estável com Cargo, Pandoc **3.14**
+e uma distribuição TeX com LuaLaTeX, BibTeX, dvisvgm, TikZ, standalone, cancel e
+multirow. Os testes também usam `xmllint`. O Pandoc 3.1.3 perde rótulos de
+equações em dois exemplos do projeto.
+
+Após aceitar o convite do GitHub, faça o primeiro clone em uma pasta nova.
+
+```sh
+git clone https://github.com/lsodias/DocTeX.git
+cd DocTeX/core
+cargo run --locked --bin tex2docx -- doctor
+cargo run --locked --bin tex2docx -- compile ../tests/fixtures/01-minimal/main.tex -o target/exemplo.docx
+```
+
+Abra `core/target/exemplo.docx` no Word. Para converter outro documento,
+substitua o caminho do arquivo de entrada. Salve o resultado definitivo fora
+de `target`, pois `cargo clean` remove essa pasta.
+
+No macOS com Rustup instalado pelo Homebrew, se o terminal não localizar
+o Cargo, execute `export PATH="$(brew --prefix rustup)/bin:/Library/TeX/texbin:$PATH"`.
+No Linux, consulte as dependências e o instalador do Pandoc no
+[fluxo de testes](.github/workflows/ci.yml). No Windows, adicione as ferramentas
+ao PATH e use o PowerShell. O diagnóstico da CLI verifica LuaLaTeX, dvisvgm
+e Pandoc. Para testar também o BibTeX e os arquivos XML, rode a suíte completa.
+
+## Desenvolvimento em dupla
+
+Na pasta `core`, comece cada alteração em uma branch própria. Escolha um nome
+que descreva a tarefa.
+
+```sh
+git switch main
+git pull --ff-only
+git switch -c melhoria/referencias
+```
+
+Depois de editar, execute `cargo test --workspace --locked`. Revise `git status`,
+adicione os arquivos da tarefa com `git add`, faça o commit e envie a branch
+com `git push -u origin HEAD`. Abra um [pull request](https://github.com/lsodias/DocTeX/compare)
+para a outra pessoa revisar. Aguardem os três resultados da
+[integração contínua](https://github.com/lsodias/DocTeX/actions) antes de integrar.
+O Linux executa a suíte completa. Windows e macOS compilam todos os testes
+e executam os testes de esquema e de leitura de AUX, BBL e LOG.
+
 ## Documentação Principal
 
 - [Visão Geral e Convite para Colaboração](docs/VISAO_GERAL_CONVITE.md) — Resumo executivo do estado atual, arquitetura, roadmap e proposta de interface (também disponível em [PDF](docs/apresentacao/doctex-convite.pdf) e [DOCX](docs/apresentacao/doctex-convite.docx)).
@@ -29,7 +75,7 @@ DocTeX/
 │   ├── math-omml/          # [Fase 1-2] Tradutor MathML/LaTeX -> OMML (regras do Word)
 │   ├── ooxml-emitter/      # [Fase 1-2] Emissor OOXML (.docx): OMML, SEQ/REF, svgBlip, estilos
 │   ├── graphics/           # [Fase 2] Externalização TikZ/PGFPlots -> SVG (dvisvgm) + PNG
-│   └── cli/                # [Fase 1] Binário de linha de comando (doctex)
+│   └── cli/                # [Fase 1] Binário de linha de comando (tex2docx)
 ├── desktop/                # [Fase 3] Interface gráfica multiplataforma (Tauri v2)
 ├── templates/              # [Fase 1-2] Templates .docx de estilos (Padrão, ABNT, IEEE, Corporativo)
 ├── tests/                  # [Fase 1-3] Fixtures .tex, corpus real e validadores OOXML
