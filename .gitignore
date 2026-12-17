@@ -4,3 +4,6 @@
 /tests/output/
 .env
 .env.*
+
+# Configuração local do Cargo neste checkout
+/.cargo/config.toml
