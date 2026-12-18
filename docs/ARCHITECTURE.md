@@ -2,7 +2,7 @@
 
 Este documento descreve em detalhes a arquitetura técnica do **DocTeX**, um compilador open-source, gratuito e multiplataforma (**macOS, Windows e Linux**) desenvolvido em **Rust**, cujo executável atual é `tex2docx`. Seu objetivo é converter documentos LaTeX (`.tex`) em arquivos Microsoft Word (`.docx`) nativos e totalmente editáveis, com máxima fidelidade visual e estrutural ao PDF produzido pelo próprio compilador TeX.
 
-> **Escopo deste documento:** separa explicitamente o que está **implementado e validado na `main`** (7 crates Rust, 90 testes automatizados, CI nos 3 sistemas operacionais e arquitetura modular da [ADR 0003](adr/0003-modular-elements-architecture.md)) do que está **planejado** para as próximas ondas e fases.
+> **Escopo deste documento:** separa explicitamente o que está **implementado e validado na `main`** (7 crates Rust, 98 testes automatizados, CI nos 3 sistemas operacionais e arquitetura modular da [ADR 0003](adr/0003-modular-elements-architecture.md)) do que está **planejado** para as próximas ondas e fases.
 
 ---
 
@@ -104,14 +104,14 @@ flowchart LR
 | Crate | Pasta | Responsabilidade central | Módulos principais | Testes dedicados |
 | --- | --- | --- | --- | --- |
 | `tex2docx-ir` | [`core/ir/`](../core/ir/) | Modelo de dados da IR v1, geração determinística de bookmarks e validador de invariantes | `model.rs`, `bookmark.rs`, `validate.rs` | `schema_and_invariants.rs` (6 testes) |
-| `tex2docx-tex-runner` | [`core/tex-runner/`](../core/tex-runner/) | Descoberta de binários TeX, execução isolada de `LuaLaTeX`/`BibTeX`, sonda de layout e parsers `.aux`/`.bbl`/`.log` | `discovery.rs`, `runner.rs`, `layout_probe.rs`, `aux_parser.rs`, `bbl_parser.rs`, `log_parser.rs` | `runner_and_parsers.rs` (10 testes) |
+| `tex2docx-tex-runner` | [`core/tex-runner/`](../core/tex-runner/) | Descoberta de binários TeX, execução isolada de `LuaLaTeX`/`BibTeX`, sonda de layout e parsers `.aux`/`.bbl`/`.log` | `discovery.rs`, `runner.rs`, `layout_probe.rs`, `aux_parser.rs`, `bbl_parser.rs`, `log_parser.rs` | `runner_and_parsers.rs` (10), unitários (6) e `package_recovery.rs` (1) |
 | `tex2docx-graphics` | [`core/graphics/`](../core/graphics/) | Extração de blocos TikZ/PGFPlots/tikz-cd, compilação paralela `standalone` + `dvisvgm`, rasterização PNG 2× (`resvg`) e leitura de dimensões | `extractor.rs`, `compiler.rs`, `rasterizer.rs` | `graphics_pipeline.rs` (2 testes) |
 | `tex2docx-frontend-tex` | [`core/frontend-tex/`](../core/frontend-tex/) | Pré-processamento, expansão de macros, diretivas de relatório/cores/tabelas, trait `TexFrontend`, adapter `PandocFrontend` e pipeline até IR | `pipeline.rs`, `preprocess.rs`, `macros.rs`, `report_directives.rs`, `colors_and_tables.rs`, `frontend.rs`, `pandoc.rs`, `elements/*` | unitários (11) + `frontend_pipeline.rs` (6) |
 | `tex2docx-math-omml` | [`core/math-omml/`](../core/math-omml/) | Compilador nativo LaTeX Math → OMML (lexer, parser recursivo, AST, tabela de símbolos Unicode numéricos, serializador XML) | `lexer.rs`, `parser.rs`, `ast.rs`, `symbols.rs`, `omml.rs` | `omml_translation.rs` (7 testes) |
 | `tex2docx-ooxml-emitter` | [`core/ooxml-emitter/`](../core/ooxml-emitter/) | Perfis editoriais/templates, partes ECMA-376, orquestrador `document_xml.rs`, submódulos de elementos e empacotador OPC/ZIP | `emitter.rs`, `template.rs`, `parts.rs`, `document_xml.rs`, `elements/*` | `docx_validation.rs` (2) + `nesting_contracts.rs` (5) + `template_tests` (5) + `opc_validator.rs` (10) |
-| `tex2docx-cli` | [`core/cli/`](../core/cli/) | Interface de linha de comando (`tex2docx`), geração de templates de referência e instalação/normalização de fontes (`font_fix.rs`) | `main.rs`, `report.rs`, `font_fix.rs` | unitários (7) + `end_to_end_cli.rs` (11) + `json_cli.rs` (4) |
+| `tex2docx-cli` | [`core/cli/`](../core/cli/) | Interface de linha de comando (`tex2docx`), geração de templates de referência e instalação/normalização de fontes (`font_fix.rs`) | `main.rs`, `report.rs`, `font_fix.rs` | unitários (7) + `end_to_end_cli.rs` (11) + `json_cli.rs` (5) |
 
-**Total atual na `main`:** **90 testes automatizados** (unitários, de contrato, de segurança, de validação XML e de ponta a ponta).
+**Total atual na `main`:** **98 testes automatizados** (unitários, de contrato, de segurança, de validação XML e de ponta a ponta).
 
 ---
 
@@ -225,6 +225,8 @@ classDiagram
 
 ### 6.1 `core/tex-runner` — Execução Isolada e Extração de Verdade TeX
 - **Descoberta multiplataforma (`discovery.rs`):** busca `lualatex`, `bibtex` e `dvisvgm` no `PATH` e em diretórios padrão de cada SO (MacTeX `/Library/TeX/texbin`, TeX Live, MiKTeX, TinyTeX).
+- **Gerenciador de pacotes (`tinytex.rs`)** — a descoberta considera o caminho do LuaLaTeX e seu destino real. O gerenciador vem da mesma árvore. No Windows, o runner chama `tlmgr.exe` ou o script `tlmgr.pl` diretamente pelo Perl incluído na distribuição, sem invocar arquivos de lote. O [bootstrap pessoal](../scripts/README.md#tinytex-pessoal) é independente.
+- **Recuperação de falhas** — `RunnerConfig.install_missing_packages` começa desativado. Com a opção ativa, o runner restringe nomes a até 96 caracteres ASCII alfanuméricos, hífen ou sublinhado, com início alfanumérico. Usa argumentos separados, repositório HTTPS fixo, até 120 segundos por comando e no máximo cinco instalações distintas por compilação. Arquivos repetidos e provedores ambíguos interrompem a recuperação. Cada tentativa recomeça com uma cópia limpa.
 - **Sonda de layout (`layout_probe.rs`):** captura dimensões exatas em `pt` diretamente dos registradores do `LuaLaTeX` e os rótulos traduzidos pelo `babel`/classe (`Chapter`/`Capítulo`, `Contents`/`Sumário`, `Figure`/`Figura`, `Table`/`Tabela`, `References`/`Referências`), permitindo fidelidade 1:1 sem heurísticas frágeis.
 - **Parsers especializados:**
   - `aux_parser.rs`: interpreta `\newlabel` (inclusive formato expandido de 5 campos do `hyperref`, chaves aninhadas e `cleveref`) e `\bibcite`, gerando `bookmark_id` determinístico (`make_bookmark_id`) compatível com as regras de nomes do Word (ASCII, ≤ 40 caracteres, único por hash estável).
@@ -268,10 +270,10 @@ Pipeline interno de 4 fases puramente em Rust:
 
 ### 6.6 `core/cli` — Interface `tex2docx` e Utilitários de Fonte
 Subcomandos ativos no binário `tex2docx`:
-- `tex2docx compile <in.tex> -o <out.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex] [--json]`
+- `tex2docx compile <in.tex> -o <out.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex | --install-missing-packages] [--json]`
 - `tex2docx inspect <in.tex> [--no-tex]` — imprime a IR v1 em JSON formatado para depuração.
 - `tex2docx validate <arquivo.docx> [--json]` — verifica o pacote com o validador Tier 0.
-- `tex2docx doctor [--json]` — verifica disponibilidade e caminhos de `lualatex`, `dvisvgm` e `pandoc`.
+- `tex2docx doctor [--json]` — informa a distribuição ativa, os caminhos de `lualatex`, `dvisvgm`, `pandoc` e a disponibilidade do `tlmgr`.
 - `tex2docx generate-templates [dir]` — regenera os 4 templates de referência em `templates/`.
 - `tex2docx install-fonts` — localiza fontes `CMU Serif` / `Latin Modern` na instalação TeX local e instala no diretório de fontes do usuário com normalização de tabelas OpenType (`OS/2` / `name` / checksums) via `font_fix.rs`, corrigindo problemas conhecidos de peso sintético/itálico no Microsoft Word.
 
@@ -279,7 +281,7 @@ Subcomandos ativos no binário `tex2docx`:
 
 `--json` reserva stdout para um único objeto, inclusive em caso de falha. Os campos comuns são `command`, `ok` (booleano) e `error` (mensagem ou `null`). O processo retorna 0 quando a operação termina com sucesso, 1 em falhas operacionais e 2 em erros de uso. Falhas anteriores à geração de resultados podem trazer apenas os campos comuns.
 
-- `doctor` devolve `tools` com as chaves `lualatex`, `dvisvgm` e `pandoc`. Cada entrada contém `found` e `path`, com caminho nulo se a ferramenta estiver ausente.
+- `doctor` devolve `tools` com as chaves `lualatex`, `dvisvgm`, `pandoc` e `tlmgr`. Apenas as três primeiras afetam o código de saída. O campo `distribution` informa `TinyTeX`, `TeX Live`, `MacTeX`, `MiKTeX`, `Desconhecida` ou `null` sem motor. Cada entrada contém `found` e `path`, com caminho nulo se a ferramenta estiver ausente.
 - `validate` devolve `file` e `valid`. Arquivos ausentes, ZIP ilegível e violações do perfil Tier 0 retornam 1. A leitura usa `validator::validate_reader` diretamente no arquivo. A validação estrutural não avalia fidelidade visual.
 - `compile --json` devolve o envelope v2 em stdout. A seleção de schema do arquivo é independente. `--report` mantém a serialização original do array em v1, inclusive com `--json`. A opção `--report-schema v2` grava o envelope no arquivo solicitado. A falha ao gravar v1 mantém o aviso legado e acrescenta `report_warning` quando há saída JSON. A falha ao gravar v2 retorna 1.
 
@@ -360,7 +362,7 @@ Para manter rigor técnico entre o estado atual e o roadmap ([`docs/ROADMAP.md`]
 | **Core & Modularidade** | 7 crates Rust, IR v1 validada por JSON Schema, submódulos `elements/` (Onda 0 / ADR 0003) | Expansão incremental dos módulos abertos `M08`, `M10`, `M13`, `M15`, `M16`, `M18`, `M23–M25`, `M27–M28` |
 | **Gráficos (`M04b`/`M06`)** | `tikzpicture` e `tikz-cd` em paralelo → `dvisvgm --no-fonts` (SVG) + `resvg` (PNG 2×); PNG/JPEG nativos | **Issue #11:** `pgfplots` completo, figuras `.pdf`/`.eps` (via `pdftocairo`/`dvisvgm`), `\graphicspath`, `wrapfig` e `landscape` |
 | **Validação OPC/XML** | Validação nativa Tier 0 nos três sistemas, proteção de `--template`, `tex2docx validate`, relatório v2 e `--json` | — |
-| **Motor TeX & Corpus** | Detecção automática de TeX Live / MacTeX / MiKTeX / TinyTeX; `.aux`/`.bbl`/`.log`/`layout_probe` | **Issue #10:** instalador/gerenciador sob demanda de **TinyTeX** e pacotes CTAN • **Issue #14:** corpus real (arXiv/relatórios) e métricas de regressão • Frontends alternativos (`LaTeXML`/`latexml-oxide`/`luamml`) |
+| **Motor TeX & Corpus** | Detecção automática de TeX Live / MacTeX / MiKTeX / TinyTeX; `.aux`/`.bbl`/`.log`/`layout_probe` e instalação opt-in de pacotes CTAN | **Issue #14:** corpus real (arXiv/relatórios) e métricas de regressão • Frontends alternativos (`LaTeXML`/`latexml-oxide`/`luamml`) |
 | **Interface & Distribuição** | CLI `tex2docx` multiplataforma completa | **Issue #15:** aplicativo Desktop **Tauri v2** (`desktop/`) • **Issue #16:** empacotamento `.dmg` (fora da App Store), `.msi`/`.exe`, `.AppImage`/`.deb` |
 
 ---

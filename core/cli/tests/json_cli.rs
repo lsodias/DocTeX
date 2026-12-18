@@ -84,6 +84,16 @@ fn doctor_exposes_missing_and_installed_tools() {
         all &= found;
     }
     assert_eq!(all, out.status.success());
+    assert_eq!(
+        value["distribution"].is_string(),
+        value["tools"]["lualatex"]["found"]
+    );
+    let manager = &value["tools"]["tlmgr"];
+    assert_eq!(manager["found"], manager["path"].is_string());
+    let text = cli().arg("doctor").output().unwrap();
+    let stdout = String::from_utf8(text.stdout).unwrap();
+    assert!(stdout.contains("Distribuição TeX") && stdout.contains("tlmgr"));
+    assert_eq!(out.status.success(), text.status.success());
 }
 
 #[test]
@@ -92,6 +102,13 @@ fn invalid_arguments_are_machine_readable() {
         &["validate", "--json"][..],
         &["doctor", "--unknown", "--json"],
         &["compile", "--json"],
+        &[
+            "compile",
+            "x.tex",
+            "--no-tex",
+            "--install-missing-packages",
+            "--json",
+        ],
         &["compile", "a.tex", "--report-schema", "v3", "--json"],
         &["compile", "a.tex", "--report-schema", "--json"],
         &["compile", "a.tex", "--report", "--json"],
@@ -112,4 +129,46 @@ fn compile_io_failure_is_machine_readable() {
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
     response(&out, "compile");
+}
+
+#[test]
+fn doctor_reports_only_the_active_distributions_manager() {
+    let root = std::env::temp_dir().join(format!("doctex discovery {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let bin = root.join("TinyTeX/bin/mock");
+    let other = root.join("texlive/bin/mock");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&other).unwrap();
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let manager = format!("tlmgr{suffix}");
+    for name in ["lualatex", "dvisvgm", "pandoc"] {
+        fs::copy(
+            std::env::current_exe().unwrap(),
+            bin.join(format!("{name}{suffix}")),
+        )
+        .unwrap();
+    }
+    fs::copy(std::env::current_exe().unwrap(), other.join(&manager)).unwrap();
+    let run = || {
+        cli()
+            .env("PATH", std::env::join_paths([&bin, &other]).unwrap())
+            .args(["doctor", "--json"])
+            .output()
+            .unwrap()
+    };
+    let out = run();
+    let absent = response(&out, "doctor");
+    assert!(out.status.success());
+    assert_eq!(absent["distribution"], "TinyTeX");
+    assert_eq!(absent["tools"]["tlmgr"]["found"], false);
+    assert!(absent["tools"]["tlmgr"]["path"].is_null());
+    fs::copy(other.join(&manager), bin.join(&manager)).unwrap();
+    let present = response(&run(), "doctor");
+    assert_eq!(present["tools"]["tlmgr"]["found"], true);
+    let path = std::path::Path::new(present["tools"]["tlmgr"]["path"].as_str().unwrap());
+    assert_eq!(
+        path.canonicalize().unwrap(),
+        bin.join(manager).canonicalize().unwrap()
+    );
+    fs::remove_dir_all(root).unwrap();
 }

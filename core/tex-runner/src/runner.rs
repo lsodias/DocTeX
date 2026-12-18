@@ -23,6 +23,8 @@ static WORKDIR_COUNTER: AtomicU64 = AtomicU64::new(1);
 pub struct RunnerConfig {
     /// Número de passagens do `LuaLaTeX` (padrão: 2, necessário para estabilizar `.aux`).
     pub passes: u8,
+    /// Instala dependências ausentes apenas quando autorizado pelo chamador.
+    pub install_missing_packages: bool,
     /// Timeout máximo por passagem (protege contra loops infinitos no TeX).
     pub timeout_per_pass: Duration,
     /// Diretório gravável persistente para `TEXMFVAR`/`TEXMFCACHE` (cache do `luaotfload`).
@@ -35,6 +37,7 @@ impl Default for RunnerConfig {
     fn default() -> Self {
         Self {
             passes: 2,
+            install_missing_packages: false,
             timeout_per_pass: Duration::from_secs(60),
             cache_dir: std::env::temp_dir().join("tex2docx-texmf-cache"),
             lualatex_override: None,
@@ -74,6 +77,7 @@ pub enum RunnerError {
         exit_code: Option<i32>,
         diagnostics: Vec<Diagnostic>,
         log_excerpt: String,
+        missing_files: Vec<String>,
     },
 }
 
@@ -82,7 +86,7 @@ impl fmt::Display for RunnerError {
         match self {
             Self::EngineNotFound => write!(
                 f,
-                "motor LuaLaTeX não encontrado no PATH nem nos diretórios padrão do sistema"
+                "motor LuaLaTeX não encontrado. Confira tex2docx doctor ou execute scripts/setup_tinytex.py"
             ),
             Self::SourceNotFound(p) => {
                 write!(f, "arquivo-fonte LaTeX não encontrado: {}", p.display())
@@ -149,6 +153,35 @@ pub fn run_tex_ground_truth(
     let engine =
         find_lualatex(config.lualatex_override.as_deref()).ok_or(RunnerError::EngineNotFound)?;
 
+    let mut recovery = crate::tinytex::Recovery::default();
+    loop {
+        let mut result = run_attempt(tex_file, config, &engine);
+        if let Err(RunnerError::CompilationFailed {
+            missing_files,
+            log_excerpt,
+            ..
+        }) = &mut result
+            && let Some(file) = missing_files.first()
+        {
+            if !config.install_missing_packages {
+                log_excerpt.push_str(" | Instale a dependência ou use --install-missing-packages com um projeto confiável.");
+            } else {
+                match recovery.install(&engine, file) {
+                    Ok(()) => continue,
+                    Err(e) => log_excerpt.push_str(&format!(" | {file}: {e}")),
+                }
+            }
+        }
+        return result;
+    }
+}
+
+// Cada nova tentativa começa com cópia limpa, sem .aux ou .log da falha anterior.
+fn run_attempt(
+    tex_file: &Path,
+    config: &RunnerConfig,
+    engine: &Path,
+) -> Result<TexRunResult, RunnerError> {
     fs::create_dir_all(&config.cache_dir)?;
     let build_dir = TempBuildDir::create()?;
 
@@ -182,7 +215,7 @@ pub fn run_tex_ground_truth(
 
     // Passagem 1 do LuaLaTeX
     run_single_pass(
-        &engine,
+        engine,
         &build_dir.path,
         &main_file_name,
         &main_stem,
@@ -229,7 +262,7 @@ pub fn run_tex_ground_truth(
 
     for pass in 2..=target_passes {
         run_single_pass(
-            &engine,
+            engine,
             &build_dir.path,
             &main_file_name,
             &main_stem,
@@ -315,6 +348,7 @@ fn run_bib_tool(
             pass: 1,
             exit_code: status.code(),
             diagnostics: Vec::new(),
+            missing_files: Vec::new(),
             log_excerpt: format!(
                 "ferramenta bibliográfica '{}' retornou erro",
                 tool.display()
@@ -375,6 +409,7 @@ fn run_single_pass(
             pass,
             exit_code: status.code(),
             diagnostics,
+            missing_files: crate::log_parser::missing_package_files(&raw_log),
             log_excerpt,
         });
     }

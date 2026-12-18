@@ -31,6 +31,16 @@ No Linux, consulte as dependências e o instalador do Pandoc no
 ao PATH e use o PowerShell. O diagnóstico da CLI verifica LuaLaTeX, dvisvgm
 e Pandoc. Para testar também o BibTeX e os arquivos XML, rode a suíte completa.
 
+## TinyTeX e dependências ausentes
+
+Sem LuaLaTeX instalado, consulte o [guia de instalação pessoal do TinyTeX](scripts/README.md#tinytex-pessoal). Confira a distribuição ativa e o gerenciador com `tex2docx doctor`. O DocTeX só solicita instalações de pacotes quando você autoriza a operação para uma compilação de um projeto confiável.
+
+```sh
+tex2docx compile main.tex -o main.docx --install-missing-packages
+```
+
+A opção consulta o CTAN e modifica a distribuição ativa por meio do `tlmgr`. Para MiKTeX, use o MiKTeX Console.
+
 ## Validação e automação
 
 Em `core/`, use o comando `validate` para conferir a estrutura XML/OPC de um DOCX sem abrir o Word. O validador funciona sem TeX ou Pandoc. Para consumir o resultado em um script, acrescente `--json`.
