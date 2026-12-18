@@ -5,7 +5,10 @@
 //! estrutural ECMA-376 mesmo sob composições aninhadas.
 
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read, Write};
+#[cfg(not(windows))]
+use std::io::Write;
+use std::io::{Cursor, Read};
+#[cfg(not(windows))]
 use std::process::{Command, Stdio};
 use tex2docx_ir::{
     Block, Document, GeneratedListKind, Inline, LabelEntry, LabelKind, LayoutMetadata, Metadata,
