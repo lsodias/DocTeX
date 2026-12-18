@@ -1,15 +1,12 @@
 //! Testes de contrato de aninhamento entre elementos textuais (ADR 0003).
 //!
 //! Validam interações críticas entre módulos OOXML (M01, M02, M05, M11, M14, M17, M19, M20)
-//! garantindo integridade OPC, validade XML (`xmllint` em macOS/Linux) e conformidade
+//! garantindo integridade OPC, validade XML nativa e conformidade
 //! estrutural ECMA-376 mesmo sob composições aninhadas.
 
 use std::collections::BTreeMap;
-#[cfg(not(windows))]
-use std::io::Write;
 use std::io::{Cursor, Read};
-#[cfg(not(windows))]
-use std::process::{Command, Stdio};
+
 use tex2docx_ir::{
     Block, Document, GeneratedListKind, Inline, LabelEntry, LabelKind, LayoutMetadata, Metadata,
     RefKind, TableCell, TableRow, TextAlign, make_bookmark_id,
@@ -17,35 +14,10 @@ use tex2docx_ir::{
 use tex2docx_ooxml_emitter::emit_docx_bytes;
 use zip::ZipArchive;
 
-fn assert_xml_valid(name: &str, bytes: &[u8]) {
-    #[cfg(not(windows))]
-    {
-        let mut child = Command::new("xmllint")
-            .args(["--noout", "-"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("xmllint deve estar disponível");
-
-        child.stdin.take().unwrap().write_all(bytes).unwrap();
-        let out = child.wait_with_output().unwrap();
-        assert!(
-            out.status.success(),
-            "xmllint rejeitou '{name}'!\nstderr: {}\ncontent:\n{}",
-            String::from_utf8_lossy(&out.stderr),
-            String::from_utf8_lossy(bytes)
-        );
-    }
-    #[cfg(windows)]
-    {
-        let _ = (name, bytes);
-    }
-}
-
 fn emit_and_extract_xml_parts(doc: &Document) -> BTreeMap<String, String> {
     let emitted = emit_docx_bytes(doc).expect("emissão DOCX deve funcionar");
     let mut archive = ZipArchive::new(Cursor::new(emitted.bytes)).expect("ZIP deve ser válido");
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut parts = BTreeMap::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
@@ -56,7 +28,6 @@ fn emit_and_extract_xml_parts(doc: &Document) -> BTreeMap<String, String> {
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
         if name.ends_with(".xml") || name.ends_with(".rels") {
-            assert_xml_valid(&name, &buf);
             parts.insert(name, String::from_utf8(buf).unwrap());
         }
     }

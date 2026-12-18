@@ -50,14 +50,13 @@ jobs:
           cargo test --locked -p tex2docx-ir
           cargo test --locked -p tex2docx-tex-runner --test runner_and_parsers parser_
           cargo test --locked -p tex2docx-cli --bins
-          cargo test --locked -p tex2docx-ooxml-emitter --lib template_tests
           cargo test --locked -p tex2docx-graphics --test graphics_pipeline extracts_two_tikz_blocks_and_inherits_tikz_libraries
           cargo test --locked -p tex2docx-frontend-tex --lib
           cargo test --locked -p tex2docx-frontend-tex --test frontend_pipeline preprocessor_guards_against_include_cycles
           cargo test --locked -p tex2docx-frontend-tex --test frontend_pipeline pluggable_tex_frontend_receives_expanded_macros_and_validates_ir
 
-      - name: Validar OMML e emissor OOXML com xmllint nativo (macOS)
-        if: runner.os == 'macOS'
+      - name: Validar OMML e emissor OOXML em Rust puro (macOS e Windows)
+        if: runner.os != 'Linux'
         run: cargo test --locked -p tex2docx-math-omml -p tex2docx-ooxml-emitter
 
       - name: Instalar TeX Live, Pandoc e xmllint

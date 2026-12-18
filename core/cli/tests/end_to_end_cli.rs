@@ -1,7 +1,7 @@
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use zip::ZipArchive;
 
 fn cli_bin() -> PathBuf {
@@ -31,21 +31,7 @@ fn fixture_corporate_report() -> PathBuf {
 }
 
 fn assert_xml_valid(name: &str, bytes: &[u8]) {
-    let mut child = Command::new("xmllint")
-        .args(["--noout", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("xmllint deve estar disponível");
-
-    child.stdin.take().unwrap().write_all(bytes).unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(
-        out.status.success(),
-        "xmllint rejeitou '{name}': {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    tex2docx_ooxml_emitter::validator::validate_xml(name, bytes).unwrap();
 }
 
 #[test]
@@ -108,9 +94,10 @@ fn cli_compile_builds_valid_docx_end_to_end_from_minimal_fixture() {
     assert!(docx_out.is_file());
     assert!(report_out.is_file());
 
-    // Valida integridade ZIP + xmllint em TODOS os arquivos internos do .docx
+    // Valida integridade ZIP + Tier 0 em TODOS os arquivos internos do .docx
     let file = File::open(&docx_out).unwrap();
     let mut archive = ZipArchive::new(file).expect(".docx gerado deve ser um ZIP íntegro");
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut doc_xml = String::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
@@ -181,6 +168,7 @@ fn cli_compile_embeds_tikz_as_svg_blip_plus_png_fallback_with_valid_xml() {
 
     let file = File::open(&docx_out).unwrap();
     let mut archive = ZipArchive::new(file).expect(".docx TikZ deve ser um ZIP íntegro");
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut doc_xml = String::new();
     let mut svg_count = 0usize;
     let mut png_count = 0usize;
@@ -256,6 +244,7 @@ fn cli_compile_academic_full_fixture_validates_all_counters_theorems_and_bibtex(
 
     let file = File::open(&docx_out).unwrap();
     let mut archive = ZipArchive::new(file).expect(".docx acadêmico deve ser ZIP íntegro");
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut doc_xml = String::new();
     let mut svg_count = 0usize;
     let mut png_count = 0usize;
@@ -350,7 +339,7 @@ fn cli_templates_abnt_and_ieee_compile_advanced_align_and_vmerge_tables() {
     let tpl_dir = tmp_dir.join("templates");
     fs::create_dir_all(&tpl_dir).unwrap();
 
-    // 1. Gera os 3 templates de referência (.docx) e valida todos com xmllint
+    // 1. Gera os 4 templates de referência (.docx) e valida todos com Tier 0
     let gen_out = Command::new(cli_bin())
         .arg("generate-templates")
         .arg(&tpl_dir)
@@ -361,6 +350,10 @@ fn cli_templates_abnt_and_ieee_compile_advanced_align_and_vmerge_tables() {
         "generate-templates falhou: {}",
         String::from_utf8_lossy(&gen_out.stderr)
     );
+    for name in ["default-academic", "abnt", "ieee", "corporate-report"] {
+        let bytes = fs::read(tpl_dir.join(format!("{name}.docx"))).unwrap();
+        tex2docx_ooxml_emitter::validator::validate_docx(&bytes).unwrap();
+    }
     let abnt_tpl = tpl_dir.join("abnt.docx");
     let ieee_tpl = tpl_dir.join("ieee.docx");
     assert!(abnt_tpl.is_file());
@@ -389,9 +382,10 @@ fn cli_templates_abnt_and_ieee_compile_advanced_align_and_vmerge_tables() {
         );
     }
 
-    // 3. Inspeciona ambos os .docx com xmllint e asserções de layout + align + vMerge
+    // 3. Inspeciona ambos os .docx com Tier 0 e asserções de layout + align + vMerge
     let read_parts = |path: &PathBuf| -> (String, String) {
         let mut archive = ZipArchive::new(File::open(path).unwrap()).unwrap();
+        tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
         let mut doc_xml = String::new();
         let mut styles_xml = String::new();
         for i in 0..archive.len() {
@@ -515,6 +509,7 @@ Dado $\vec{x} \in \R^n$ com norma $\norm{\vec{x}}$, resolvemos:
     );
 
     let mut archive = ZipArchive::new(File::open(&out_docx).unwrap()).unwrap();
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut doc_xml = String::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
@@ -621,6 +616,7 @@ Conforme o Capítulo~\ref{ch:visao} e a Tabela~\ref{tab:metricas}.
     );
 
     let mut archive = ZipArchive::new(File::open(&out_docx).unwrap()).unwrap();
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut doc_xml = String::new();
     let mut header_xml = String::new();
     let mut footer_xml = String::new();
@@ -706,6 +702,7 @@ fn cli_compile_corporate_report_fixture_with_xcolor_longtable_and_profile() {
     );
 
     let mut archive = ZipArchive::new(File::open(&out_docx).unwrap()).unwrap();
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut doc_xml = String::new();
     let mut styles_xml = String::new();
     let mut header_xml = String::new();
@@ -784,6 +781,7 @@ fn cli_compile_corporate_report_fixture_with_xcolor_longtable_and_profile() {
         String::from_utf8_lossy(&faithful_out.stderr)
     );
     let mut f_archive = ZipArchive::new(File::open(&out_faithful).unwrap()).unwrap();
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut f_archive).unwrap();
     let mut f_doc_xml = String::new();
     let mut f_styles_xml = String::new();
     for i in 0..f_archive.len() {
