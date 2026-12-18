@@ -1161,6 +1161,7 @@ dependencies = [
 name = "tex2docx-cli"
 version = "0.1.0"
 dependencies = [
+ "roxmltree",
  "serde_json",
  "tex2docx-frontend-tex",
  "tex2docx-ir",

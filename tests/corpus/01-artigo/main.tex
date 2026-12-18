@@ -1,0 +1,74 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath,amssymb,amsthm,booktabs,tikz}
+\usepackage{hyperref}
+\newtheorem{theorem}{Teorema}
+\title{Quanto custa medir a fila apenas ao fim do turno?}
+\author{Laboratório de Operações}
+\date{Março de 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+Estudamos três intervalos de atendimento com quatro vagas por intervalo.
+Embora a fila termine vazia, dois clientes esperam pelo menos um intervalo.
+Comparamos a medida de encerramento com a soma das filas intermediárias.
+\end{abstract}
+
+\section{Modelo discreto}\label{sec:modelo}
+A relação entre estoque e espera motiva o uso de observações ao longo do
+tempo~\cite{little1961}. A Seção~\ref{sec:conclusao} discute a frequência de leitura. Neste ensaio determinístico, as chegadas ocorrem
+antes do serviço. Sejam $a_t$ as chegadas, $c$ a capacidade e $q_0=0$.
+A demanda antes e a fila depois do atendimento obedecem a
+\begin{align}
+ d_t &= q_{t-1}+a_t, \label{eq:demanda}\\
+ q_t &= \max(0,d_t-c). \label{eq:fila}
+\end{align}
+Para separar a capacidade ociosa da espera, definimos
+\begin{equation}\label{eq:ociosidade}
+ u_t=\begin{cases}c-d_t & d_t<c,\\0 & d_t\geq c.\end{cases}
+\end{equation}
+
+\begin{theorem}\label{thm:saldo}
+Ao fim de $n$ intervalos, a fila é a soma das chegadas menos a capacidade
+acumulada, acrescida da ociosidade acumulada.
+\end{theorem}
+\begin{proof}
+Por~\eqref{eq:fila} e~\eqref{eq:ociosidade}, $q_t=d_t-c+u_t$.
+Substituindo~\eqref{eq:demanda} e somando as diferenças $q_t-q_{t-1}$,
+os termos internos se cancelam.
+\end{proof}
+
+\section{Resultados}\label{sec:resultados}
+Aplicamos o modelo da Seção~\ref{sec:modelo} a chegadas de seis, três e três
+clientes. A recorrência~\eqref{eq:fila} dá filas de dois, um e zero clientes.
+A Tabela~\ref{tab:turno} permite verificar o Teorema~\ref{thm:saldo}.
+\begin{table}[ht]
+\centering
+\caption{Balanço de atendimento com quatro vagas por intervalo.}\label{tab:turno}
+\begin{tabular}{rrrrr}
+\toprule
+Intervalo & Chegadas & Demanda & Fila & Ociosidade \\
+\midrule
+1 & 6 & 6 & 2 & 0 \\
+2 & 3 & 5 & 1 & 0 \\
+3 & 3 & 4 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\draw[->] (0,0) -- (5,0) node[right]{intervalo};
+\draw[->] (0,0) -- (0,2.6) node[above]{fila};
+\draw[blue,thick] (0,0) -- (1.4,2) -- (2.8,1) -- (4.2,0);
+\foreach \x/\y in {1.4/2,2.8/1,4.2/0}{\fill (\x,\y) circle (2pt);}
+\end{tikzpicture}
+\caption{Fila no encerramento de cada intervalo.}\label{fig:fila}
+\end{figure}
+
+\section{Conclusão}\label{sec:conclusao}
+Na Figura~\ref{fig:fila}, o último ponto esconde três unidades de espera
+acumulada. A \autoref{sec:resultados} mostra por que uma única leitura
+diária é insuficiente. Recomendamos registrar o fim de cada intervalo, mesmo sem fila residual no turno.
+\bibliographystyle{plain}
+\bibliography{referencias}
+\end{document}

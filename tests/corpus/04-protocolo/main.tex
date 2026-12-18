@@ -1,0 +1,33 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\newcommand{\amostra}[1]{\mathbf{x}_{#1}}
+\newcommand{\unidade}{\textbf{Estação São José}}
+\DeclareMathOperator{\mediana}{med}
+\title{Protocolo de verificação da precipitação diária}
+\author{Núcleo de Hidrologia}
+\date{Maio de 2026}
+\begin{document}
+\maketitle
+\section{Coleta}\label{sec:coleta}
+A \unidade{} mantém três pluviômetros lado a lado. A leitura das oito
+horas registra a lâmina acumulada desde o início do dia anterior.\footnote{O horário segue o relógio local da estação.}
+\begin{enumerate}
+\item Conferir o número de série de cada instrumento.
+  \begin{itemize}
+  \item Procurar folhas na abertura do coletor.
+  \item Anotar a presença de água no suporte.
+  \end{itemize}
+\item Medir o volume e esvaziar os recipientes.
+\item Registrar o horário da próxima inspeção e aplicar a Seção~\ref{sec:conferencia}.
+\end{enumerate}
+\section{Conferência}\label{sec:conferencia}
+Denotamos por $\amostra{t}$ o vetor das leituras do dia. A estimativa
+de referência usa a mediana das três observações da Seção~\ref{sec:coleta}.
+\begin{equation}\label{eq:mediana}
+ p_t=\mediana(\amostra{t}).
+\end{equation}
+Para 12, 13 e 29 milímetros, a Equação~\eqref{eq:mediana} fornece
+13 milímetros. O valor de 29 milímetros exige inspeção do equipamento.
+O responsável pelo turno preserva as três leituras
+originais junto à justificativa de qualquer correção.
+\end{document}
