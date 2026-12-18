@@ -188,8 +188,6 @@ pub fn settings_xml(math_font: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="{WORD_NS}" xmlns:m="{OMML_NS}">
   <w:defaultTabStop w:val="720"/>
-  <w:autoHyphenation/>
-  <w:hyphenationZone w:val="180"/>
   <m:mathPr>
     <m:mathFont m:val="{mf}"/>
     <m:brkBin m:val="before"/>

@@ -1805,6 +1805,15 @@ fn emit_table_block(
             emit_inlines(state, cap, out);
         }
         out.push_str("</w:p>\n");
+        if state.latex_faithful && long_table {
+            // No pacote `longtable`, `\caption{...} \\` introduz uma folga vertical adicional
+            // (~11pt) acima do `\toprule` em relação ao `\begin{table}` padrão. Usamos parágrafo
+            // espaçador exato com `keepNext` (100% determinístico no Word antes de `<w:tbl>`).
+            out.push_str(
+                r#"<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="220" w:lineRule="exact"/></w:pPr></w:p>
+"#,
+            );
+        }
     }
 
     // Calcula largura máxima considerando células mescladas verticalmente (grade 2D)
@@ -1842,7 +1851,8 @@ fn emit_table_block(
     let max_cols = grid_cols.max(1);
     let table_w = state.content_width_twips;
     let use_autofit = state.latex_faithful && booktabs && !full_width;
-    let col_widths = compute_proportional_col_widths(rows, max_cols, table_w);
+    let col_widths =
+        compute_proportional_col_widths(rows, max_cols, table_w, state.body_font_size_hp);
 
     out.push_str("<w:tbl><w:tblPr>");
     if use_autofit {
@@ -1876,14 +1886,19 @@ fn emit_table_block(
     </w:tblBorders>"#,
         );
     }
-    out.push_str(
+    let (cell_mar_top, cell_mar_bottom) = if state.latex_faithful && booktabs {
+        (0u32, 0u32)
+    } else {
+        (20u32, 20u32)
+    };
+    out.push_str(&format!(
         r#"<w:tblCellMar>
-      <w:top w:w="20" w:type="dxa"/>
+      <w:top w:w="{cell_mar_top}" w:type="dxa"/>
       <w:left w:w="120" w:type="dxa"/>
-      <w:bottom w:w="20" w:type="dxa"/>
+      <w:bottom w:w="{cell_mar_bottom}" w:type="dxa"/>
       <w:right w:w="120" w:type="dxa"/>
-    </w:tblCellMar></w:tblPr><w:tblGrid>"#,
-    );
+    </w:tblCellMar></w:tblPr><w:tblGrid>"#
+    ));
     for w in &col_widths {
         out.push_str(&format!(r#"<w:gridCol w:w="{w}"/>"#));
     }
@@ -1901,8 +1916,42 @@ fn emit_table_block(
     // Grade de ocupação 2D para emitir `<w:vMerge/>` de continuação exata nas linhas cobertas por `rowspan > 1`
     let mut vmerge_remaining: Vec<u32> = vec![0; max_cols];
     let mut vmerge_colspan: Vec<u32> = vec![1; max_cols];
+    let total_rows = rows.len();
 
-    for row in rows {
+    for (row_idx, row) in rows.iter().enumerate() {
+        let prev_was_header = row_idx > 0 && rows[row_idx - 1].is_header;
+        let is_last_row = row_idx + 1 == total_rows;
+        let row_tc_mar = if state.latex_faithful && booktabs {
+            let top = if row.is_header {
+                30
+            } else if prev_was_header {
+                35
+            } else {
+                0
+            };
+            let bottom = if row.is_header {
+                30
+            } else if is_last_row {
+                35
+            } else {
+                0
+            };
+            if top > 0 || bottom > 0 {
+                let mut m = String::from("<w:tcMar>");
+                if top > 0 {
+                    m.push_str(&format!(r#"<w:top w:w="{top}" w:type="dxa"/>"#));
+                }
+                if bottom > 0 {
+                    m.push_str(&format!(r#"<w:bottom w:w="{bottom}" w:type="dxa"/>"#));
+                }
+                m.push_str("</w:tcMar>");
+                Some(m)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         out.push_str("<w:tr>");
         if row.is_header || long_table {
             out.push_str("<w:trPr>");
@@ -1999,7 +2048,14 @@ fn emit_table_block(
                     xml_escape(hex)
                 ));
             }
-            out.push_str(r#"<w:vAlign w:val="center"/>"#);
+            if let Some(ref tc_mar) = row_tc_mar {
+                out.push_str(tc_mar);
+            }
+            if state.latex_faithful && cell.rowspan == 1 {
+                out.push_str(r#"<w:vAlign w:val="top"/>"#);
+            } else {
+                out.push_str(r#"<w:vAlign w:val="center"/>"#);
+            }
             out.push_str("</w:tcPr>");
 
             if cell.blocks.is_empty() {
@@ -2046,12 +2102,14 @@ fn emit_table_block(
 }
 
 /// Calcula larguras proporcionais de coluna (em twips) ponderadas pelo conteúdo real de cada coluna,
-/// espelhando o comportamento do `tabularx` (colunas curtas `l`/`r`/`c` recebem largura justa e
-/// colunas descritivas `X` expandem para ocupar o restante de `\textwidth`).
+/// espelhando o comportamento do `tabularx`: colunas curtas (`l`/`r`/`c`) recebem largura real
+/// suficiente para caber em uma única linha sem quebrar palavras (`Código`, `Planejado`, `Concluído`),
+/// e colunas descritivas longas (`X`) absorvem o restante de `\textwidth`.
 fn compute_proportional_col_widths(
     rows: &[tex2docx_ir::TableRow],
     max_cols: usize,
     table_w: u32,
+    body_font_size_hp: u32,
 ) -> Vec<u32> {
     if max_cols <= 1 {
         return vec![table_w.max(360)];
@@ -2079,14 +2137,65 @@ fn compute_proportional_col_widths(
         }
     }
 
-    let weights: Vec<f64> = max_chars.iter().map(|&c| (c.min(64) + 3) as f64).collect();
-    let total_w: f64 = weights.iter().sum::<f64>().max(1.0);
+    // Largura aproximada por caractere em twips (~5.5 * half_points => ~132 twips em 12pt) + margem interna (240) + folga (80)
+    let char_tw = (f64::from(body_font_size_hp) * 5.5).round().max(80.0);
+    let cell_pad_tw = 320.0;
     let min_col = (table_w / (max_cols as u32 * 3)).clamp(480, 960);
 
-    let mut widths: Vec<u32> = weights
+    // Identifica colunas curtas (estilo `l`/`r`/`c`) vs. colunas expansíveis (estilo `X` do `tabularx`)
+    let max_overall = max_chars.iter().copied().max().unwrap_or(4);
+    let is_short: Vec<bool> = max_chars
         .iter()
-        .map(|&w| ((f64::from(table_w) * w / total_w).round() as u32).max(min_col))
+        .map(|&c| c <= 20 && max_overall > c.saturating_mul(2))
         .collect();
+    let has_short = is_short.iter().any(|&s| s);
+    let has_wide = is_short.iter().any(|&s| !s);
+
+    let mut widths = vec![min_col; max_cols];
+    if has_short && has_wide {
+        let mut short_total = 0u32;
+        for (i, &short) in is_short.iter().enumerate() {
+            if short {
+                let needed = ((max_chars[i] as f64) * char_tw + cell_pad_tw).round() as u32;
+                widths[i] = needed.max(min_col);
+                short_total += widths[i];
+            }
+        }
+        // Garante que colunas curtas nunca consumam mais de 60% da largura total
+        let max_short_budget = (table_w * 3) / 5;
+        if short_total > max_short_budget && short_total > 0 {
+            let scale = f64::from(max_short_budget) / f64::from(short_total);
+            short_total = 0;
+            for (i, &short) in is_short.iter().enumerate() {
+                if short {
+                    widths[i] = ((f64::from(widths[i]) * scale).round() as u32).max(min_col);
+                    short_total += widths[i];
+                }
+            }
+        }
+        let rem = table_w.saturating_sub(short_total);
+        let wide_weight_sum: f64 = is_short
+            .iter()
+            .enumerate()
+            .filter(|&(_, &s)| !s)
+            .map(|(i, _)| (max_chars[i].max(8)) as f64)
+            .sum::<f64>()
+            .max(1.0);
+        for (i, &short) in is_short.iter().enumerate() {
+            if !short {
+                let w = ((f64::from(rem) * (max_chars[i].max(8) as f64) / wide_weight_sum).round()
+                    as u32)
+                    .max(min_col);
+                widths[i] = w;
+            }
+        }
+    } else {
+        let weights: Vec<f64> = max_chars.iter().map(|&c| (c.min(64) + 3) as f64).collect();
+        let total_w: f64 = weights.iter().sum::<f64>().max(1.0);
+        for (i, &w) in weights.iter().enumerate() {
+            widths[i] = ((f64::from(table_w) * w / total_w).round() as u32).max(min_col);
+        }
+    }
 
     // Ajusta eventual diferença de arredondamento na coluna mais larga para que `sum == table_w`
     let sum: u32 = widths.iter().sum();
@@ -2101,8 +2210,9 @@ fn compute_proportional_col_widths(
     widths
 }
 
-/// Parágrafo dedicado para células de tabela: zera recuo de primeira linha (`firstLine="0"`)
-/// e usa espaçamento compacto fiel ao `booktabs` do LaTeX (zero padding extra).
+/// Parágrafo dedicado para células de tabela: zera recuo de primeira linha (`firstLine="0"`),
+/// suprime hifenização automática dentro de células (como o LaTeX em colunas `l`/`r`/`c`)
+/// e usa espaçamento compacto fiel ao `booktabs` do LaTeX.
 fn emit_table_cell_paragraph(
     state: &mut EmitState<'_>,
     align: TextAlign,
@@ -2115,12 +2225,13 @@ fn emit_table_cell_paragraph(
         TextAlign::Right => "right",
     };
     if state.latex_faithful {
+        let cell_line_tw = ((f64::from(state.body_font_size_hp) * 10.0) * 1.204).round() as u32;
         out.push_str(&format!(
-            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="{jc}"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="289" w:lineRule="atLeast"/></w:pPr>"#
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:suppressAutoHyphens/><w:spacing w:before="0" w:after="0" w:line="{cell_line_tw}" w:lineRule="exact"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="{jc}"/></w:pPr>"#
         ));
     } else {
         out.push_str(&format!(
-            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="{jc}"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>"#
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:suppressAutoHyphens/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="{jc}"/></w:pPr>"#
         ));
     }
     emit_inlines(state, inlines, out);

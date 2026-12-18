@@ -403,12 +403,8 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
         "word/settings.xml não deve incluir w:updateFields para evitar alerta ao abrir no Word"
     );
     assert!(
-        settings_xml.contains("<w:autoHyphenation/>"),
-        "word/settings.xml deve habilitar hifenização automática fiel ao LaTeX"
-    );
-    assert!(
-        settings_xml.contains(r#"<w:hyphenationZone w:val="180"/>"#),
-        "word/settings.xml deve definir zona de hifenização compatível com o LaTeX"
+        !settings_xml.contains("autoHyphenation"),
+        "word/settings.xml não deve forçar hifenização automática no Word"
     );
     assert!(
         !doc_xml.contains("w:dirty"),
