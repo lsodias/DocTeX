@@ -1,0 +1,31 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\definecolor{brandblue}{HTML}{1F4E79}
+
+\title{Micro-Fixture M01: Par\'agrafos, T\'itulos e Formata\c{c}\~ao Inline}
+\author{DocTeX}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Se\c{c}\~ao Numerada}\label{sec:num}
+
+Primeiro par\'agrafo ap\'os t\'itulo n\~ao deve ter recuo de primeira linha.
+Ele exercita \textbf{negrito}, \textit{it\'alico}, \texttt{c\'odigo inline},
+\textsc{versalete}, \textcolor{brandblue}{cor personalizada} e sobrescrito $x^2$.
+
+Segundo par\'agrafo consecutivo deve herdar o recuo de primeira linha (\texttt{\textbackslash parindent})
+no modo fiel ao LaTeX, com refer\^encia \`a Se\c{c}\~ao~\ref{sec:num}.
+
+\subsection{Subse\c{c}\~ao de Exemplo}\label{sec:sub}
+
+Texto breve na subse\c{c}\~ao~\ref{sec:sub}.
+
+\section*{Se\c{c}\~ao N\~ao Numerada}
+
+Par\'agrafo ap\'os se\c{c}\~ao estrelada sem numera\c{c}\~ao.
+
+\end{document}

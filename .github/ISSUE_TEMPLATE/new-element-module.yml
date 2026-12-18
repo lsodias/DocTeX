@@ -1,0 +1,41 @@
+name: "Novo Módulo Textual (M01–M29)"
+description: "Propor ou assumir a implementação/evolução de um elemento textual do LaTeX"
+title: "[MXX] "
+labels: ["trilha:editorial"]
+body:
+  - type: input
+    id: module_id
+    attributes:
+      label: "ID do Módulo na Matriz (docs/ELEMENTS_MATRIX.md)"
+      placeholder: "Ex.: M13 (tcolorbox/minipage) ou M23 (Índice remissivo)"
+    validations:
+      required: true
+  - type: textarea
+    id: latex_scope
+    attributes:
+      label: "Comandos / ambientes LaTeX cobertos"
+      placeholder: "Liste os comandos, ambientes, pacotes e arquivos auxiliares (.aux, .ind, .loa, etc.)"
+    validations:
+      required: true
+  - type: textarea
+    id: ooxml_target
+    attributes:
+      label: "Mapeamento OOXML esperado no Word (.docx)"
+      placeholder: "Descreva as primitivas WordprocessingML/OOXML, estilos e campos esperados"
+    validations:
+      required: true
+  - type: textarea
+    id: minimal_tex
+    attributes:
+      label: "Exemplo mínimo .tex (micro-fixture)"
+      render: tex
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "Verificações arquiteturais (ADR 0003)"
+      options:
+        - label: "Consultei docs/ELEMENTS_MATRIX.md para evitar duplicação"
+        - label: "Se alterar schemas/ir-v1.schema.json, a mudança será aditiva e retrocompatível"
+        - label: "Previ testes determinísticos nos 3 SOs e micro-fixture em tests/elements/"

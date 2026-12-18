@@ -1,0 +1,33 @@
+name: "Divergência Visual PDF vs. DOCX"
+description: "Reportar diferença visual ou estrutural entre o PDF compilado pelo LaTeX e o .docx gerado pelo DocTeX"
+title: "[Fidelidade] "
+labels: ["trilha:editorial"]
+body:
+  - type: input
+    id: module_id
+    attributes:
+      label: "Elemento / Módulo afetado"
+      placeholder: "Ex.: M05a (tabela tabularx), M01b (capítulo report), M17 (equação align)"
+    validations:
+      required: true
+  - type: textarea
+    id: minimal_tex
+    attributes:
+      label: "Trecho mínimo .tex para reprodução"
+      render: tex
+    validations:
+      required: true
+  - type: textarea
+    id: comparison
+    attributes:
+      label: "O que aparece no PDF vs. o que aparece no Word"
+      placeholder: "Anexe prints lado a lado (PDF vs. DOCX) e descreva fonte, margens, espaçamentos ou posicionamento divergentes."
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: "Ambiente (SO, versão do Word, comando tex2docx usado)"
+      placeholder: "Ex.: macOS 15, Microsoft Word 16.x, tex2docx compile main.tex -o out.docx"
+    validations:
+      required: true
