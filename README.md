@@ -31,6 +31,21 @@ No Linux, consulte as dependências e o instalador do Pandoc no
 ao PATH e use o PowerShell. O diagnóstico da CLI verifica LuaLaTeX, dvisvgm
 e Pandoc. Para testar também o BibTeX e os arquivos XML, rode a suíte completa.
 
+## Validação e automação
+
+Em `core/`, use o comando `validate` para conferir a estrutura XML/OPC de um DOCX sem abrir o Word. O validador funciona sem TeX ou Pandoc. Para consumir o resultado em um script, acrescente `--json`.
+
+```sh
+cargo run --locked --bin tex2docx -- validate target/exemplo.docx
+cargo run --locked --bin tex2docx -- validate target/exemplo.docx --json
+cargo run --locked --bin tex2docx -- doctor --json
+cargo run --locked --bin tex2docx -- compile ../tests/fixtures/01-minimal/main.tex -o target/exemplo.docx --report target/relatorio.json --report-schema v2 --json
+```
+
+Por padrão, `--report caminho.json` grava o array original de diagnósticos (v1). Para incluir métricas, tempos e validação OPC no arquivo, use `--report-schema v2`. A opção `--json` controla a saída padrão de forma independente. Cada execução produz um único objeto JSON com `command`, `ok` e `error`. Os códigos de saída são 0 para sucesso, 1 para falha e 2 para argumentos inválidos.
+
+Consulte o [contrato da CLI](docs/ARCHITECTURE.md#contrato-json-da-cli) para interpretar os campos e os limites da validação.
+
 ## Desenvolvimento colaborativo
 
 O protocolo completo da equipe e dos agentes (**Antigravity**, **Claude Code** e **Codex**)

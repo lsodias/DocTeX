@@ -156,6 +156,7 @@ fn cli_compile_embeds_tikz_as_svg_blip_plus_png_fallback_with_valid_xml() {
         .arg(&docx_out)
         .arg("--report")
         .arg(&report_out)
+        .args(["--report-schema", "v2", "--json"])
         .output()
         .unwrap();
 
@@ -166,6 +167,22 @@ fn cli_compile_embeds_tikz_as_svg_blip_plus_png_fallback_with_valid_xml() {
         String::from_utf8_lossy(&out.stderr)
     );
 
+    let report: serde_json::Value =
+        serde_json::from_slice(&fs::read(&report_out).unwrap()).unwrap();
+    assert_eq!(
+        report,
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    );
+    assert_eq!(report["schema_version"], "v2");
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["opc"]["valid"], true);
+    assert_eq!(report["metrics"]["figures"], 2);
+    assert_eq!(report["metrics"]["labels"], 4);
+    assert!(report["metrics"]["blocks"].as_u64().unwrap() >= 2);
+    assert!(report["diagnostics"].is_array());
+    for stage in ["frontend", "emission", "validation"] {
+        assert!(report["timings_ms"][stage].is_u64());
+    }
     let file = File::open(&docx_out).unwrap();
     let mut archive = ZipArchive::new(file).expect(".docx TikZ deve ser um ZIP íntegro");
     tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
@@ -232,6 +249,7 @@ fn cli_compile_academic_full_fixture_validates_all_counters_theorems_and_bibtex(
         .arg(&docx_out)
         .arg("--report")
         .arg(&report_out)
+        .args(["--json"])
         .output()
         .unwrap();
 
@@ -242,6 +260,13 @@ fn cli_compile_academic_full_fixture_validates_all_counters_theorems_and_bibtex(
         String::from_utf8_lossy(&out.stderr)
     );
 
+    let summary: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(summary["schema_version"], "v2");
+    assert!(summary["metrics"]["equations"].as_u64().unwrap() > 0);
+    assert_eq!(
+        summary["diagnostics"],
+        serde_json::from_slice::<serde_json::Value>(&fs::read(&report_out).unwrap()).unwrap()
+    );
     let file = File::open(&docx_out).unwrap();
     let mut archive = ZipArchive::new(file).expect(".docx acadêmico deve ser ZIP íntegro");
     tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
@@ -949,4 +974,30 @@ A Figura~\ref{fig:pgf} usa \texttt{pgfplots} e a Figura~\ref{fig:pdf} importa um
     );
 
     let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn report_write_failure_warns_for_legacy_and_fails_for_v2() {
+    let dir = std::env::temp_dir().join(format!("tex2docx-report-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    for v2 in [false, true] {
+        let mut cmd = Command::new(cli_bin());
+        cmd.arg("compile")
+            .arg(fixture_minimal())
+            .args(["--no-tex", "--json", "-o"])
+            .arg(dir.join("output.docx"))
+            .arg("--report")
+            .arg(&dir);
+        if v2 {
+            cmd.args(["--report-schema", "v2"]);
+        }
+        let out = cmd.output().unwrap();
+        let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.success(), !v2);
+        assert_eq!(result["ok"], !v2);
+        let key = if v2 { "error" } else { "report_warning" };
+        assert!(result[key].as_str().unwrap().contains("gravar relatório"));
+    }
+    fs::remove_file(dir.join("output.docx")).unwrap();
+    fs::remove_dir(dir).unwrap();
 }

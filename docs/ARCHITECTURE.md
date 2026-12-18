@@ -2,7 +2,7 @@
 
 Este documento descreve em detalhes a arquitetura técnica do **DocTeX**, um compilador open-source, gratuito e multiplataforma (**macOS, Windows e Linux**) desenvolvido em **Rust**, cujo executável atual é `tex2docx`. Seu objetivo é converter documentos LaTeX (`.tex`) em arquivos Microsoft Word (`.docx`) nativos e totalmente editáveis, com máxima fidelidade visual e estrutural ao PDF produzido pelo próprio compilador TeX.
 
-> **Escopo deste documento:** separa explicitamente o que está **implementado e validado na `main`** (7 crates Rust, 78 testes automatizados, CI nos 3 sistemas operacionais e arquitetura modular da [ADR 0003](adr/0003-modular-elements-architecture.md)) do que está **planejado** para as próximas ondas e fases.
+> **Escopo deste documento:** separa explicitamente o que está **implementado e validado na `main`** (7 crates Rust, 90 testes automatizados, CI nos 3 sistemas operacionais e arquitetura modular da [ADR 0003](adr/0003-modular-elements-architecture.md)) do que está **planejado** para as próximas ondas e fases.
 
 ---
 
@@ -109,9 +109,9 @@ flowchart LR
 | `tex2docx-frontend-tex` | [`core/frontend-tex/`](../core/frontend-tex/) | Pré-processamento, expansão de macros, diretivas de relatório/cores/tabelas, trait `TexFrontend`, adapter `PandocFrontend` e pipeline até IR | `pipeline.rs`, `preprocess.rs`, `macros.rs`, `report_directives.rs`, `colors_and_tables.rs`, `frontend.rs`, `pandoc.rs`, `elements/*` | unitários (11) + `frontend_pipeline.rs` (6) |
 | `tex2docx-math-omml` | [`core/math-omml/`](../core/math-omml/) | Compilador nativo LaTeX Math → OMML (lexer, parser recursivo, AST, tabela de símbolos Unicode numéricos, serializador XML) | `lexer.rs`, `parser.rs`, `ast.rs`, `symbols.rs`, `omml.rs` | `omml_translation.rs` (7 testes) |
 | `tex2docx-ooxml-emitter` | [`core/ooxml-emitter/`](../core/ooxml-emitter/) | Perfis editoriais/templates, partes ECMA-376, orquestrador `document_xml.rs`, submódulos de elementos e empacotador OPC/ZIP | `emitter.rs`, `template.rs`, `parts.rs`, `document_xml.rs`, `elements/*` | `docx_validation.rs` (2) + `nesting_contracts.rs` (5) + `template_tests` (5) + `opc_validator.rs` (10) |
-| `tex2docx-cli` | [`core/cli/`](../core/cli/) | Interface de linha de comando (`tex2docx`), geração de templates de referência e instalação/normalização de fontes (`font_fix.rs`) | `main.rs`, `font_fix.rs` | unitários (5) + `end_to_end_cli.rs` (9) |
+| `tex2docx-cli` | [`core/cli/`](../core/cli/) | Interface de linha de comando (`tex2docx`), geração de templates de referência e instalação/normalização de fontes (`font_fix.rs`) | `main.rs`, `report.rs`, `font_fix.rs` | unitários (7) + `end_to_end_cli.rs` (11) + `json_cli.rs` (4) |
 
-**Total atual na `main`:** **78 testes automatizados** (unitários, de contrato, de segurança, de validação XML e de ponta a ponta).
+**Total atual na `main`:** **90 testes automatizados** (unitários, de contrato, de segurança, de validação XML e de ponta a ponta).
 
 ---
 
@@ -268,11 +268,34 @@ Pipeline interno de 4 fases puramente em Rust:
 
 ### 6.6 `core/cli` — Interface `tex2docx` e Utilitários de Fonte
 Subcomandos ativos no binário `tex2docx`:
-- `tex2docx compile <in.tex> -o <out.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--no-tex]`
+- `tex2docx compile <in.tex> -o <out.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex] [--json]`
 - `tex2docx inspect <in.tex> [--no-tex]` — imprime a IR v1 em JSON formatado para depuração.
-- `tex2docx doctor` — verifica disponibilidade e caminhos de `lualatex`, `dvisvgm` e `pandoc`.
+- `tex2docx validate <arquivo.docx> [--json]` — verifica o pacote com o validador Tier 0.
+- `tex2docx doctor [--json]` — verifica disponibilidade e caminhos de `lualatex`, `dvisvgm` e `pandoc`.
 - `tex2docx generate-templates [dir]` — regenera os 4 templates de referência em `templates/`.
 - `tex2docx install-fonts` — localiza fontes `CMU Serif` / `Latin Modern` na instalação TeX local e instala no diretório de fontes do usuário com normalização de tabelas OpenType (`OS/2` / `name` / checksums) via `font_fix.rs`, corrigindo problemas conhecidos de peso sintético/itálico no Microsoft Word.
+
+#### Contrato JSON da CLI
+
+`--json` reserva stdout para um único objeto, inclusive em caso de falha. Os campos comuns são `command`, `ok` (booleano) e `error` (mensagem ou `null`). O processo retorna 0 quando a operação termina com sucesso, 1 em falhas operacionais e 2 em erros de uso. Falhas anteriores à geração de resultados podem trazer apenas os campos comuns.
+
+- `doctor` devolve `tools` com as chaves `lualatex`, `dvisvgm` e `pandoc`. Cada entrada contém `found` e `path`, com caminho nulo se a ferramenta estiver ausente.
+- `validate` devolve `file` e `valid`. Arquivos ausentes, ZIP ilegível e violações do perfil Tier 0 retornam 1. A leitura usa `validator::validate_reader` diretamente no arquivo. A validação estrutural não avalia fidelidade visual.
+- `compile --json` devolve o envelope v2 em stdout. A seleção de schema do arquivo é independente. `--report` mantém a serialização original do array em v1, inclusive com `--json`. A opção `--report-schema v2` grava o envelope no arquivo solicitado. A falha ao gravar v1 mantém o aviso legado e acrescenta `report_warning` quando há saída JSON. A falha ao gravar v2 retorna 1.
+
+Quando há saída JSON ou relatório v2, a CLI valida os bytes emitidos com `validator::validate_docx`. Uma falha OPC retorna 1 e preserva o DOCX para inspeção. O fluxo padrão v1 dispensa essa etapa. O campo `ok` indica o resultado da operação. Consulte `diagnostics` para avaliar os avisos e erros registrados na IR e na emissão.
+
+| Campo do envelope v2 | Significado |
+| --- | --- |
+| `schema_version` | String `"v2"` |
+| `output`, `bytes` | Caminho e tamanho do DOCX |
+| `metrics.blocks` | Blocos da IR, incluindo resumo, listas, células, teoremas e notas |
+| `metrics.equations`, `metrics.figures`, `metrics.labels` | Blocos de matemática em destaque, blocos de figura e entradas do mapa de rótulos |
+| `timings_ms.frontend` | Geração da IR, incluindo as ferramentas externas acionadas |
+| `timings_ms.emission` | Emissão e gravação do DOCX |
+| `timings_ms.validation` | Validação XML/OPC. Os três tempos são milissegundos inteiros e podem ser zero |
+| `opc.valid`, `opc.error` | Resultado Tier 0 e primeira falha ou `null` |
+| `diagnostics` | Mesmo array de diagnósticos da v1 |
 
 ---
 
@@ -336,7 +359,7 @@ Para manter rigor técnico entre o estado atual e o roadmap ([`docs/ROADMAP.md`]
 | --- | --- | --- |
 | **Core & Modularidade** | 7 crates Rust, IR v1 validada por JSON Schema, submódulos `elements/` (Onda 0 / ADR 0003) | Expansão incremental dos módulos abertos `M08`, `M10`, `M13`, `M15`, `M16`, `M18`, `M23–M25`, `M27–M28` |
 | **Gráficos (`M04b`/`M06`)** | `tikzpicture` e `tikz-cd` em paralelo → `dvisvgm --no-fonts` (SVG) + `resvg` (PNG 2×); PNG/JPEG nativos | **Issue #11:** `pgfplots` completo, figuras `.pdf`/`.eps` (via `pdftocairo`/`dvisvgm`), `\graphicspath`, `wrapfig` e `landscape` |
-| **Validação OPC/XML** | Validação nativa Tier 0 nos três sistemas e proteção de `--template` | **Issue #13:** subcomando `tex2docx validate` e `--json` |
+| **Validação OPC/XML** | Validação nativa Tier 0 nos três sistemas, proteção de `--template`, `tex2docx validate`, relatório v2 e `--json` | — |
 | **Motor TeX & Corpus** | Detecção automática de TeX Live / MacTeX / MiKTeX / TinyTeX; `.aux`/`.bbl`/`.log`/`layout_probe` | **Issue #10:** instalador/gerenciador sob demanda de **TinyTeX** e pacotes CTAN • **Issue #14:** corpus real (arXiv/relatórios) e métricas de regressão • Frontends alternativos (`LaTeXML`/`latexml-oxide`/`luamml`) |
 | **Interface & Distribuição** | CLI `tex2docx` multiplataforma completa | **Issue #15:** aplicativo Desktop **Tauri v2** (`desktop/`) • **Issue #16:** empacotamento `.dmg` (fora da App Store), `.msi`/`.exe`, `.AppImage`/`.deb` |
 
