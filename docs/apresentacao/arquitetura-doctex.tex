@@ -1,0 +1,571 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[brazilian]{babel}
+\usepackage[top=2.2cm,bottom=2.1cm,left=1.8cm,right=1.8cm,headheight=19pt]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage{xurl}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{hyperref}
+
+% ============================================================================
+% Identidade Visual DocTeX
+% ============================================================================
+\definecolor{doctexblue}{HTML}{1F4E79}
+\definecolor{doctexaccent}{HTML}{2B6CB0}
+\definecolor{doctexlight}{HTML}{EBF3FA}
+\definecolor{doctextablehdr}{HTML}{D9E5F2}
+\definecolor{doctexrowalt}{HTML}{F7FAFC}
+\definecolor{doctexgray}{HTML}{4A5568}
+\definecolor{doctexborder}{HTML}{CBD5E0}
+\definecolor{doctexgreen}{HTML}{1E6B3A}
+\definecolor{doctexgreenbg}{HTML}{E9F7EF}
+\definecolor{doctexamber}{HTML}{9C5700}
+\definecolor{doctexamberbg}{HTML}{FEF5E7}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=doctexblue,
+  urlcolor=doctexaccent,
+  citecolor=doctexblue,
+  pdftitle={Arquitetura do Compilador DocTeX (LaTeX para DOCX)},
+  pdfauthor={Equipe DocTeX},
+  pdfsubject={Especificação Técnica de Arquitetura — DocTeX}
+}
+
+% Identificadores monoespaçados com quebra segura em /, _, -, . e sem ligadura em --
+\urlstyle{tt}
+\DeclareUrlCommand\code{\urlstyle{tt}\def\UrlFont{\ttfamily\small}}
+\DeclareUrlCommand\codesm{\urlstyle{tt}\def\UrlFont{\ttfamily\footnotesize}}
+\DeclareUrlCommand\codexsm{\urlstyle{tt}\def\UrlFont{\ttfamily\scriptsize}}
+
+% Tipografia de seções
+\titleformat{\section}
+  {\sffamily\Large\bfseries\color{doctexblue}}
+  {\thesection}{0.6em}{}[\vspace{2pt}{\color{doctexblue}\titlerule[0.8pt]}]
+\titleformat{\subsection}
+  {\sffamily\large\bfseries\color{doctexaccent}}
+  {\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{13pt}{6pt}
+\titlespacing*{\subsection}{0pt}{9pt}{4pt}
+
+% Cabeçalho e rodapé
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\footnotesize\color{doctexgray}\textbf{DocTeX} --- Especificação Técnica de Arquitetura}
+\fancyhead[R]{\sffamily\footnotesize\color{doctexgray}\nouppercase{\leftmark}}
+\fancyfoot[L]{\sffamily\footnotesize\color{doctexgray}Repositório \texttt{lsodias/DocTeX} \textbullet\ Binário \texttt{tex2docx} (Rust)}
+\fancyfoot[R]{\sffamily\footnotesize\color{doctexgray}Página \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{doctexborder}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{doctexborder}\leaders\hrule height \footrulewidth\hfill}}
+
+% Caixas técnicas
+\newtcolorbox{archbox}[2][]{
+  enhanced,
+  breakable,
+  colback=doctexlight,
+  colframe=doctexblue,
+  coltitle=white,
+  fonttitle=\sffamily\bfseries\small,
+  title={#2},
+  boxrule=0.6pt,
+  arc=3pt,
+  left=8pt,right=8pt,top=6pt,bottom=6pt,
+  #1
+}
+
+\newtcolorbox{statusbox}[2][]{
+  enhanced,
+  breakable,
+  colback=doctexgreenbg,
+  colframe=doctexgreen,
+  coltitle=white,
+  fonttitle=\sffamily\bfseries\small,
+  title={#2},
+  boxrule=0.6pt,
+  arc=3pt,
+  left=8pt,right=8pt,top=6pt,bottom=6pt,
+  #1
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\setlength{\emergencystretch}{2.5em}
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=2.5pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=2.5pt}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+% ============================================================================
+% CAPA / BANNER INSTITUCIONAL + SUMÁRIO INTEGRADO NA PÁGINA 1
+% ============================================================================
+\thispagestyle{empty}
+\begin{tcolorbox}[
+  enhanced,
+  colback=doctexblue,
+  colframe=doctexblue,
+  arc=4pt,
+  left=15pt,right=15pt,top=15pt,bottom=15pt
+]
+  {\sffamily\footnotesize\color{doctextablehdr}DOCUMENTO DE ARQUITETURA DE SOFTWARE \hfill VERSÃO 1.0 \textbullet\ PÓS-ONDA 0 (ADR 0003)}\\[6pt]
+  {\sffamily\huge\bfseries\color{white}Arquitetura do Compilador DocTeX}\\[5pt]
+  {\sffamily\normalsize\color{doctextablehdr}Compilador Multiplataforma Open-Source de \LaTeX\ (\texttt{.tex}) para Microsoft Word (\texttt{.docx})}\\[9pt]
+  {\color{doctexaccent}\rule{\linewidth}{0.8pt}}\\[7pt]
+  {\sffamily\footnotesize\color{white}%
+    \textbf{Núcleo:} Rust (7 crates) \quad\textbullet\quad
+    \textbf{CLI:} \texttt{tex2docx} \quad\textbullet\quad
+    \textbf{Alvos:} macOS, Windows e Linux \quad\textbullet\quad
+    \textbf{Contrato:} IR Canônica v1 (\texttt{ir-v1.schema.json})%
+  }
+\end{tcolorbox}
+
+\vspace{4pt}
+
+\begin{statusbox}{Resumo Executivo do Estado Atual (\texttt{main} --- Pós-Onda 0)}
+O \textbf{DocTeX} adota uma arquitetura híbrida em 7 estágios centrada em uma Representação Intermediária Canônica (\textbf{IR v1}), usando o próprio \code{LuaLaTeX} como oráculo de \textit{ground truth} para geometria, numeração e bibliografia, combinado a um emissor OOXML/OMML nativo em Rust. Atualmente na branch \code{main}, o workspace conta com \textbf{7 crates Rust}, \textbf{63 testes automatizados} (unitários, contratos de aninhamento, segurança e ponta a ponta), CI multiplataforma em \code{ubuntu-24.04}, \code{macos-latest} e \code{windows-latest}, e modularização interna por elementos textuais (\textbf{ADR 0003}). Este documento separa explicitamente o que já está \textbf{implementado e validado} do que está \textbf{planejado} para as próximas ondas.
+\end{statusbox}
+
+\vspace{2pt}
+{\setlength{\parskip}{1.5pt}\small\tableofcontents}
+
+\newpage
+
+% ============================================================================
+\section{Princípios Arquiteturais e Filosofia de Fidelidade 1:1}
+% ============================================================================
+
+A engenharia do \textbf{DocTeX} apoia-se em seis decisões estruturantes que diferenciam o compilador tanto de conversores genéricos (como \code{pandoc} isolado) quanto de ferramentas que convertem PDF de volta para Word:
+
+\begin{enumerate}
+  \item \textbf{\texttt{LuaLaTeX} como oráculo de \textit{ground truth}:} o DocTeX não reescreve o motor tipográfico TeX em memória. Ele executa o \code{LuaLaTeX} real em diretório temporário isolado (sem escape de shell) para capturar a verdade exata de margens, dimensões de página, fonte, rótulos localizados, numeração de contadores (\code{.aux}) e bibliografia resolvida (\code{.bbl}).
+  \item \textbf{Representação Intermediária Canônica versionada (\texttt{IR v1}):} o contrato formal \code{schemas/ir-v1.schema.json} desacopla totalmente o \textit{frontend} (leitura de \code{.tex}) do \textit{backend} (emissão OOXML). Novos frontends (\code{LaTeXML}, \code{latexml-oxide}, \texttt{LuaLaTeX + luamml}) podem ser plugados sem alterar o emissor de Word.
+  \item \textbf{Modularização por elementos textuais dentro dos 7 crates (ADR 0003):} em vez de arquivos monolíticos ou explosão de dezenas de crates, o núcleo transversal (\code{C1-C4}) e as 29 famílias de elementos textuais (\code{M01-M29}) organizam-se como submódulos coesos e espelhados em \code{frontend-tex/src/elements/} e \code{ooxml-emitter/src/elements/}.
+  \item \textbf{Fidelidade visual 1:1 sem distorções artificiais:} no modo padrão (sem \code{--profile} nem \code{--template}), o \code{.docx} replica geometria de página, margens, \code{\parindent}, \code{\baselineskip}, tipografia (\texttt{CMU Serif}/\texttt{Latin Modern}) e hierarquia de títulos do \LaTeX.
+  \begin{itemize}
+    \item Fontes são sempre preservadas em \textbf{escala horizontal 100\%} (nunca espremidas artificialmente).
+    \item \textbf{Sem hifenização automática forçada:} o emissor não grava \code{<w:autoHyphenation/>} em \code{word/settings.xml}, respeitando a convenção editorial do Microsoft Word.
+    \item \textbf{Abertura limpa no Microsoft Word:} o emissor não inclui \texttt{<w:updateFields w:val="true"/>} nem \code{w:dirty="true"}; os resultados de \code{SEQ}, \code{REF}, \code{TOC}, \code{LOF} e \code{LOT} são pré-calculados em cache a partir do \code{.aux}, eliminando o alerta de segurança de ``referências externas'' ao abrir o arquivo --- mantendo atualização dinâmica total ao pressionar \code{F9}.
+  \end{itemize}
+  \item \textbf{Saída nativa e 100\% editável:} equações são emitidas em \textbf{OMML nativo} (\code{m:oMath}/\code{m:oMathPara}), referências cruzadas em campos \textbf{\texttt{SEQ} + \texttt{Bookmark} + \texttt{REF}}, sumários em campos \textbf{\texttt{TOC}} e gráficos programáticos em \textbf{\texttt{asvg:svgBlip} vetorial + fallback PNG 2$\times$}.
+  \item \textbf{Núcleo único para CLI e Desktop:} toda a lógica vive em \code{core/}. A CLI atual (\code{tex2docx}) e o futuro aplicativo gráfico (\code{desktop/}, Tauri v2) consomem diretamente a mesma biblioteca Rust.
+\end{enumerate}
+
+% ============================================================================
+\section{Visão Geral do Pipeline Ponta a Ponta}
+% ============================================================================
+
+A compilação de um projeto \code{.tex} até o pacote \code{.docx} percorre \textbf{sete estágios determinísticos}, ilustrados na Figura~\ref{fig:pipeline}, com agregação ordenada de diagnósticos (\code{Diagnostic}).
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    stage/.style={
+      rectangle, rounded corners=4pt, draw=doctexblue, line width=0.8pt,
+      fill=doctexlight, align=center,
+      font=\sffamily\footnotesize, inner sep=5pt, minimum height=1.05cm
+    },
+    corenode/.style={
+      rectangle, rounded corners=4pt, draw=doctexblue, line width=1.1pt,
+      fill=doctexblue, text=white, align=center,
+      font=\sffamily\footnotesize\bfseries, inner sep=6pt, minimum height=1.05cm
+    },
+    io/.style={
+      rectangle, rounded corners=3pt, draw=doctexgreen, line width=0.8pt,
+      fill=doctexgreenbg, align=center,
+      font=\sffamily\footnotesize, inner sep=5pt, minimum height=0.95cm
+    },
+    side/.style={
+      rectangle, rounded corners=3pt, draw=doctexamber, line width=0.8pt,
+      fill=doctexamberbg, align=center,
+      font=\sffamily\scriptsize, inner sep=4.5pt, minimum height=1.05cm
+    },
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=doctexblue},
+    lbl/.style={font=\sffamily\scriptsize\color{doctexgray}, align=center}
+  ]
+    % Coordenadas explícitas centralizadas (largura total <= 15.8cm)
+    \node[io, text width=7.2cm] (in) at (0, 0)
+      {\textbf{Projeto \LaTeX\ de Entrada}\\ \scriptsize \texttt{.tex}, \texttt{.bib}, subarquivos \texttt{\textbackslash input} e imagens};
+
+    \node[stage, text width=5.6cm] (s1) at (-3.8, -1.75)
+      {\textbf{1. Motor TeX Isolado (\texttt{core/tex-runner})}\\ \scriptsize LuaLaTeX + BibTeX + sonda \texttt{layout\_probe}};
+    \node[stage, text width=5.6cm] (s2) at (3.8, -1.75)
+      {\textbf{2. Pré-processamento (\texttt{core/frontend-tex})}\\ \scriptsize \texttt{\textbackslash input}, macros, \texttt{xcolor}, \texttt{fancyhdr}};
+
+    \node[stage, text width=5.6cm] (s3) at (3.8, -3.45)
+      {\textbf{3. Externalização Gráfica (\texttt{core/graphics})}\\ \scriptsize TikZ $\rightarrow$ SVG (\texttt{-{}-no-fonts}) + PNG 2$\times$ (\texttt{resvg})};
+
+    \node[stage, text width=11.0cm] (s4) at (0, -5.15)
+      {\textbf{4. Frontend Plugável (\texttt{trait TexFrontend} / \texttt{PandocFrontend})}\\ \scriptsize Submódulos \texttt{elements/*} + reconciliação de floats via páginas do \texttt{.aux}};
+
+    \node[corenode, text width=11.0cm] (ir) at (0, -6.75)
+      {5. Representação Intermediária Canônica (IR v1 --- \texttt{core/ir})\\ \normalfont\scriptsize Validada contra \texttt{schemas/ir-v1.schema.json} + invariantes estruturais};
+
+    \node[stage, text width=3.9cm] (s6a) at (-5.65, -8.55)
+      {\textbf{6a. Tradutor Matemático}\\ \scriptsize \texttt{core/math-omml}\\ \scriptsize Lexer $\rightarrow$ Parser $\rightarrow$ OMML};
+    \node[stage, text width=4.6cm] (s6b) at (0, -8.55)
+      {\textbf{6b. Emissor Unificado OOXML}\\ \scriptsize \texttt{core/ooxml-emitter}\\ \scriptsize \texttt{document\_xml.rs} + 8 \texttt{elements/}};
+    \node[side, text width=4.0cm] (tpl) at (5.65, -8.55)
+      {\textbf{Resolução de Estilo}\\ Modo fiel 1:1 ao TeX,\\ perfis (\texttt{abnt}/\texttt{ieee}/\texttt{corporate})\\ ou \texttt{-{}-template .docx}};
+
+    \node[io, text width=8.6cm] (out) at (0, -10.3)
+      {\textbf{7. Saída Final Empacotada (OPC / ZIP 9.9.0)}\\ \scriptsize \texttt{saida.docx} nativo e editável + relatório \texttt{-{}-report diag.json}};
+
+    % Conexões limpas sem sobreposição
+    \draw[arr] (in.south) -- (0, -0.82) -| (s1.north);
+    \draw[arr] (in.south) -- (0, -0.82) -| (s2.north);
+    \draw[arr] (s2.south) -- (s3.north);
+    \draw[arr] (s1.south) -- node[lbl, left=2pt, pos=0.52] {\texttt{.aux}, \texttt{.bbl},\\ layout, \texttt{.log}} (-3.8, -4.60);
+    \draw[arr] (s3.south) -- node[lbl, right=2pt, pos=0.45] {SVG+PNG,\\ \texttt{.tex} reescrito} (3.8, -4.60);
+    \draw[arr] (s4.south) -- (ir.north);
+    \draw[arr] (ir.south) -- (0, -7.6) -| (s6a.north);
+    \draw[arr] (ir.south) -- (s6b.north);
+    \draw[arr] (s6a.east) -- node[lbl, above=1pt] {OMML} (s6b.west);
+    \draw[arr] (tpl.west) -- (s6b.east);
+    \draw[arr] (s6b.south) -- (out.north);
+  \end{tikzpicture}
+  \caption{Pipeline híbrido de compilação do \textbf{DocTeX} em 7 estágios determinísticos.}
+  \label{fig:pipeline}
+\end{figure}
+
+\subsection{Sequência Detalhada de Execução}
+\begin{enumerate}
+  \item \textbf{Checagem do frontend} (\code{TexFrontend::check_available}): valida a presença do parser ativo (atualmente \code{pandoc}) antes de iniciar compilações TeX.
+  \item \textbf{Passagem de \textit{ground truth}} (\code{run_tex_ground_truth}): copia o projeto para diretório temporário isolado, injeta a sonda \code{layout_probe.rs}, executa \code{LuaLaTeX} (com \code{--no-shell-escape}, \code{openout_any=p} e \textit{timeout}) e \code{bibtex} quando necessário, coletando \code{.aux}, \code{.bbl}, \code{LayoutMetadata} e avisos do \code{.log}. (Opcionalmente desabilitável via \code{--no-tex}.)
+  \item \textbf{Pré-processamento estrutural} (\code{preprocess_tex_with_options}): resolve \code{\input} e \code{\include} com guarda de ciclos, expande macros do autor (\code{\newcommand}, \code{\renewcommand}, \code{\providecommand}, \code{\DeclareMathOperator}), extrai \code{fancyhdr} e reescreve \code{TOC}/\code{LOF}/\code{LOT}, \code{xcolor}, \code{longtable} e \code{tabularx} em marcadores estáveis.
+  \item \textbf{Externalização vetorial paralela} (\code{externalize_programmatic_graphics}): extrai blocos \code{tikzpicture}, \code{pgfplots} e \code{tikz-cd}, compila microdocumentos \code{standalone} em paralelo com \code{LuaLaTeX} $\rightarrow$ \texttt{dvisvgm -{}-no-fonts} (SVG puro) + rasterização PNG 2$\times$ em Rust via \code{resvg}, substituindo os blocos no \code{.tex} intermediário.
+  \item \textbf{Conversão para IR e reconciliação} (\code{TexFrontend::parse_to_ir}): converte o AST para \code{tex2docx_ir::Document} via submódulos \code{elements/}, enriquece com \code{.aux}/\code{.bbl}/\code{layout}, executa \code{reconcile_floats_with_aux_pages} para aproximar o posicionamento real de floats do PDF, agrega diagnósticos na ordem \texttt{TeX Runner} $\rightarrow$ \texttt{Pré-processador} $\rightarrow$ \texttt{Gráficos} $\rightarrow$ \texttt{Frontend} e valida as invariantes via \code{validate_document}.
+  \item \textbf{Emissão OOXML e tradução OMML} (\code{emit_docx_bytes_with_config}): resolve \code{ResolvedTemplate} (modo fiel 1:1, perfil ou \code{--template}), serializa \code{word/document.xml} por meio dos 8 submódulos em \code{ooxml-emitter/src/elements/}, converte equações via \code{core/math-omml} e gera todas as partes auxiliares ECMA-376.
+  \item \textbf{Empacotamento OPC/ZIP} (\texttt{zip 9.9.0}): gera o arquivo \code{.docx} final e, quando solicitado (\code{--report}), grava o relatório estruturado de diagnósticos em JSON.
+\end{enumerate}
+
+\newpage
+
+% ============================================================================
+\section{Topologia do Workspace Rust (\texorpdfstring{\texttt{core/}}{core/} --- 7 Crates)}
+% ============================================================================
+
+O núcleo do DocTeX é um workspace Rust (\texttt{edition = "2024"}, \texttt{resolver = "2"}) organizado em \textbf{7 crates} com fluxo de dependências acíclico e isolado (Figura~\ref{fig:crates} e Tabela~\ref{tab:crates}).
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    crate/.style={
+      rectangle, rounded corners=4pt, draw=doctexblue, line width=0.85pt,
+      fill=doctexlight, text width=3.2cm, align=center,
+      font=\sffamily\scriptsize, inner sep=4.5pt, minimum height=0.92cm
+    },
+    irnode/.style={
+      rectangle, rounded corners=4pt, draw=doctexblue, line width=1.1pt,
+      fill=doctexblue, text=white, text width=2.8cm, align=center,
+      font=\sffamily\footnotesize\bfseries, inner sep=5pt, minimum height=1.15cm
+    },
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=doctexaccent}
+  ]
+    % Posicionamento ortogonal limpo (zero cruzamento sobre texto)
+    \node[crate, fill=doctexgreenbg, draw=doctexgreen, text width=2.6cm] (cli) at (-5.9, 0)
+      {\textbf{\texttt{tex2docx-cli}}\\ Binário + \texttt{font\_fix}};
+
+    \node[crate] (fe)   at (-1.9,  1.25) {\textbf{\texttt{tex2docx-frontend-tex}}\\ Pipeline + \texttt{elements/}};
+    \node[crate] (emit) at (-1.9, -1.25) {\textbf{\texttt{tex2docx-ooxml-emitter}}\\ OPC + \texttt{elements/}};
+
+    \node[crate] (gfx)  at ( 2.2,  1.65) {\textbf{\texttt{tex2docx-graphics}}\\ TikZ $\rightarrow$ SVG + PNG};
+    \node[crate] (run)  at ( 2.2,  0.00) {\textbf{\texttt{tex2docx-tex-runner}}\\ LuaLaTeX + \texttt{.aux}/\texttt{.bbl}};
+    \node[crate] (math) at ( 2.2, -1.65) {\textbf{\texttt{tex2docx-math-omml}}\\ \LaTeX\ Math $\rightarrow$ OMML};
+
+    \node[irnode] (ir)  at ( 6.1,  0.00) {\texttt{tex2docx-ir}\\ \normalfont\scriptsize Contrato IR v1};
+
+    % Arestas CLI
+    \draw[arr] (cli.east) -- ++(0.35, 0) |- (fe.west);
+    \draw[arr] (cli.east) -- (run.west);
+    \draw[arr] (cli.east) -- ++(0.35, 0) |- (emit.west);
+
+    % Arestas intermediárias
+    \draw[arr] (fe.east)   -- ++(0.25, 0) |- (gfx.west);
+    \draw[arr] (fe.east)   -- ++(0.25, 0) |- ([yshift=0.16cm]run.west);
+    \draw[arr] (gfx.south) -- (run.north);
+    \draw[arr] (emit.east) -- ++(0.25, 0) |- (math.west);
+
+    % Arestas para IR (rotas limpas por cima, centro e baixo)
+    \draw[arr] (fe.north)   -- ++(0, 0.72) -| ([xshift=-0.25cm]ir.north);
+    \draw[arr] (gfx.east)   -| ([xshift=-0.45cm]ir.west) -- ([yshift=0.22cm]ir.west);
+    \draw[arr] (run.east)   -- (ir.west);
+    \draw[arr] (math.east)  -| ([xshift=-0.45cm]ir.west) -- ([yshift=-0.22cm]ir.west);
+    \draw[arr] (emit.south) -- ++(0, -0.72) -| ([xshift=-0.25cm]ir.south);
+  \end{tikzpicture}
+  \caption{Grafo acíclico de dependências entre os 7 crates do workspace Rust (\texttt{core/}).}
+  \label{fig:crates}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Responsabilidades, módulos internos e cobertura atual de testes dos 7 crates do \textbf{DocTeX}.}
+  \label{tab:crates}
+  \renewcommand{\arraystretch}{1.18}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{L{3.55cm} Y L{3.5cm} L{1.7cm}}
+    \toprule
+    \rowcolor{doctextablehdr}
+    \textbf{Crate} & \textbf{Responsabilidade Central} & \textbf{Módulos-Chave} & \textbf{Testes} \\
+    \midrule
+    \codesm{tex2docx-ir} & Modelo tipado da IR v1, bookmarks determinísticos e validação de invariantes & \codesm{model.rs}, \codesm{bookmark.rs}, \codesm{validate.rs} & 6 testes \\
+    \rowcolor{doctexrowalt}
+    \codesm{tex2docx-tex-runner} & Descoberta TeX, execução isolada de LuaLaTeX/BibTeX, sonda de layout e parsers & \codesm{discovery}, \codesm{runner}, \codesm{layout_probe}, \codesm{aux/bbl/log_parser} & 10 testes \\
+    \codesm{tex2docx-graphics} & Extração TikZ/PGFPlots, compilação paralela \codesm{standalone} + \codesm{dvisvgm} e PNG 2$\times$ (\codesm{resvg}) & \codesm{extractor}, \codesm{compiler}, \codesm{rasterizer} & 2 testes \\
+    \rowcolor{doctexrowalt}
+    \codesm{tex2docx-frontend-tex} & Pré-processador, macros, \codesm{xcolor}/\codesm{fancyhdr}, \texttt{trait TexFrontend}, \codesm{PandocFrontend} e pipeline & \codesm{pipeline}, \codesm{preprocess}, \codesm{macros}, \codesm{pandoc}, \codesm{elements/*} & 17 testes \\
+    \codesm{tex2docx-math-omml} & Compilador nativo \LaTeX\ Math $\rightarrow$ OMML (Unicode numérico, matrizes, \codesm{align}, operadores) & \codesm{lexer}, \codesm{parser}, \codesm{ast}, \codesm{symbols}, \codesm{omml} & 7 testes \\
+    \rowcolor{doctexrowalt}
+    \codesm{tex2docx-ooxml-emitter} & Perfis/templates, partes ECMA-376, orquestrador \codesm{document_xml.rs}, submódulos e ZIP OPC & \codesm{emitter}, \codesm{template}, \codesm{parts}, \codesm{document_xml}, \codesm{elements/*} & 7 testes \\
+    \codesm{tex2docx-cli} & CLI \codesm{tex2docx} (\codesm{compile}, \codesm{inspect}, \codesm{doctor}, \codesm{generate-templates}, \codesm{install-fonts}) & \codesm{main.rs}, \codesm{font_fix.rs} & 14 testes \\
+    \midrule
+    \multicolumn{3}{r}{\textbf{Total de testes automatizados validados na \texttt{main}:}} & \textbf{63 testes} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Arquitetura Modular por Elementos Textuais (ADR 0003)}
+% ============================================================================
+
+Para viabilizar desenvolvimento paralelo de baixo conflito entre múltiplos colaboradores (humanos e agentes de IA) e preparar o repositório para a comunidade open-source, a \textbf{ADR 0003} (concluída na Onda 0) organizou o compilador em \textbf{38 unidades conceituais}: \textbf{4 módulos de núcleo transversal (\code{C1-C4})} e \textbf{29 famílias de elementos textuais (\code{M01-M29})}, mantidas como submódulos internos dos 7 crates (Figura~\ref{fig:elements}).
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    layer/.style={
+      rectangle, rounded corners=4pt, draw=doctexblue, line width=0.8pt,
+      fill=doctexlight, text width=15.0cm, align=center,
+      font=\sffamily\footnotesize, inner sep=6pt
+    },
+    sub/.style={
+      rectangle, rounded corners=3pt, draw=doctexaccent, line width=0.75pt,
+      fill=white, text width=6.75cm, align=left,
+      font=\sffamily\scriptsize, inner sep=5.5pt, minimum height=3.25cm
+    },
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=doctexblue}
+  ]
+    \node[layer, fill=doctexblue, text=white] (c0) at (0, 0)
+      {\textbf{Camada 0 --- Núcleo Transversal (\texttt{C1--C4})}\\[2pt]
+       \scriptsize \textbf{C1} Pré-processamento/Macros \quad\textbullet\quad \textbf{C2} \texttt{TexFrontend} \& Math AST \quad\textbullet\quad \textbf{C3} Ground Truth \texttt{LuaLaTeX} \quad\textbullet\quad \textbf{C4} Empacotador OPC \& \texttt{EmitState}};
+
+    \node[sub] (fe) at (-3.95, -2.75)
+      {\textbf{\color{doctexblue}Frontend (\texttt{core/frontend-tex/src/})}\\[2pt]
+       \texttt{pandoc.rs} --- orquestrador fino (728 linhas)\\[2pt]
+       \texttt{elements/metadata.rs} \hfill (M07)\\
+       \texttt{elements/math.rs} \hfill (M17)\\
+       \texttt{elements/tables.rs} \hfill (M05a / M05b)\\
+       \texttt{elements/figures.rs} \hfill (M04a / M04b / M06)\\
+       \texttt{elements/theorems.rs} \hfill (M14)\\
+       \texttt{elements/citations.rs} \hfill (M20 / M21 / M22)};
+
+    \node[sub] (em) at (3.95, -2.75)
+      {\textbf{\color{doctexblue}Emissor OOXML (\texttt{core/ooxml-emitter/src/})}\\[2pt]
+       \texttt{document\_xml.rs} --- orquestrador fino (883 linhas)\\[2pt]
+       \texttt{elements/sections.rs} \hfill (M03 / M09)\\
+       \texttt{elements/metadata.rs} \hfill (M07 / M22)\\
+       \texttt{elements/toc.rs} \hfill (M02a / M02b)\\
+       \texttt{elements/figures.rs} \hfill (M04a / M04b / M06)\\
+       \texttt{elements/math.rs} \hfill (M17)\\
+       \texttt{elements/tables.rs} \hfill (M05a / M05b)\\
+       \texttt{elements/theorems.rs} \hfill (M14)\\
+       \texttt{elements/fields.rs} \hfill (M01c / M20 / M21)};
+
+    \node[layer, fill=doctexgreenbg, draw=doctexgreen] (tests) at (0, -5.35)
+      {\textbf{\color{doctexgreen}Validação em 2 Níveis:} \texttt{tests/elements/} (micro-fixtures por módulo) + \texttt{nesting\_contracts.rs} + \texttt{tests/fixtures/01..05/}};
+
+    \draw[arr] (fe.east) -- node[above, font=\sffamily\scriptsize\bfseries\color{doctexblue}] {IR v1} (em.west);
+    \draw[arr] (c0.south -| fe.north) -- (fe.north);
+    \draw[arr] (c0.south -| em.north) -- (em.north);
+    \draw[arr] (fe.south) -- (fe.south |- tests.north);
+    \draw[arr] (em.south) -- (em.south |- tests.north);
+  \end{tikzpicture}
+  \caption{Espelhamento modular dos elementos textuais entre \texttt{frontend-tex} e \texttt{ooxml-emitter} (ADR 0003).}
+  \label{fig:elements}
+\end{figure}
+
+Na Onda 0, essa refatoração reduziu \code{document_xml.rs} de \textbf{2.575 para 883 linhas} ($-65{,}7\%$) e \code{pandoc.rs} de \textbf{1.631 para 728 linhas} ($-55{,}4\%$), eliminando os principais gargalos de conflito de merge sem qualquer regressão funcional.
+
+\subsection{Os 7 Contratos Críticos de Aninhamento}
+Defeitos clássicos em compiladores \code{.tex} $\rightarrow$ \code{.docx} acontecem nos cruzamentos entre elementos. Todo módulo textual deve preservar e testar explicitamente (em \code{core/ooxml-emitter/tests/nesting_contracts.rs}):
+\begin{enumerate}
+  \item \textbf{Nota de rodapé (\texttt{M19}) dentro de célula de tabela (\texttt{M05a}) ou legenda:} âncora inline com corpo diferido íntegro em \code{word/footnotes.xml}.
+  \item \textbf{Listas (\texttt{M11}) e múltiplos blocos dentro de notas de rodapé (\texttt{M19}):} \code{Inline::Footnote} transporta \code{Vec<Block>} arbitrário sem truncamento.
+  \item \textbf{Matemática (\texttt{M17}) dentro de células de tabela (\texttt{M05a}):} escopo isolado por célula preservando \code{<m:oMath>} e fechamento obrigatório de todo \code{<w:tc>} com \code{<w:p>} (regra ECMA-376).
+  \item \textbf{Matemática (\texttt{M17}) em títulos (\texttt{M01b}) e Sumário (\texttt{M02a}):} OMML nativo no título do corpo e texto plano seguro na prévia do \code{TOC} (\code{flatten_inlines_plain}).
+  \item \textbf{Campos compostos em classes com capítulos (\texttt{report}/\texttt{book}):} \texttt{SEQ <tipo> \textbackslash * ARABIC \textbackslash s 1} com prefixo \code{C.} dentro do mesmo bookmark para sobreviver a \code{F9}.
+  \item \textbf{Isolamento de \texttt{TOCHeading}:} títulos de \textit{Contents}, \textit{List of Figures} e \textit{List of Tables} usam estilo sem \code{outlineLvl} para não poluir o próprio Sumário nem o \texttt{STYLEREF 1} do cabeçalho.
+  \item \textbf{Abertura silenciosa no Word:} ausência de \texttt{<w:updateFields w:val="true"/>} e de \code{w:dirty="true"}.
+\end{enumerate}
+
+% ============================================================================
+\section{Contrato da Representação Intermediária Canônica (\texorpdfstring{\texttt{IR v1}}{IR v1})}
+% ============================================================================
+
+A \textbf{IR v1} (\texttt{schema\_version = "1.0"}), formalizada em \code{schemas/ir-v1.schema.json} e espelhada em \code{core/ir/src/model.rs} com \code{#[serde(deny_unknown_fields)]}, define cinco estruturas raiz dentro de \code{Document}:
+
+\begin{itemize}
+  \item \textbf{\texttt{metadata} (\texttt{Metadata}):} \code{title}, \code{subtitle}, \code{authors}, \code{date}, \code{language}, \code{abstract}, \code{keywords}, \code{document_class} e \code{layout} (\code{LayoutMetadata}: dimensões em \code{pt}, margens, \code{parindent_pt}, \code{font_size_pt}, \code{font_family}, \code{two_column}, rótulos localizados e \code{HeaderFooterConfig}).
+  \item \textbf{\texttt{blocks} (\texttt{Vec<Block>} --- 10 variantes):} \code{Heading}, \code{Paragraph}, \code{MathBlock}, \code{List}, \code{Table} (com \code{booktabs}, \code{long_table}, \code{full_width}, \code{shading_hex}, \code{colspan}, \code{rowspan}, \code{align}), \code{Figure} (\code{FigureAssets} com \code{svg_path}, \code{fallback_png_path}, dimensões), \code{Theorem}, \code{CodeBlock}, \code{PageBreak} e \code{GeneratedList} (\code{TableOfContents}, \code{ListOfFigures}, \code{ListOfTables}).
+  \item \textbf{\texttt{Inline} (6 variantes):} \code{Text} (com \code{marks}: \code{Bold}, \code{Italic}, \code{Underline}, \code{Code}, \code{Superscript}, \code{Subscript}, \code{Smallcaps}, e \code{color} RGB), \code{MathInline}, \code{CrossRef} (\code{Ref}, \code{Eqref}, \code{Autoref}, \code{Cref}, \code{Pageref}), \code{Citation}, \code{Link} e \code{Footnote}.
+  \item \textbf{\texttt{labels} (\texttt{BTreeMap<String, LabelEntry>}):} mapa determinístico \code{\label} $\rightarrow$ campos \code{bookmark_id}, \code{kind}, \code{counter_name}, \code{resolved_number}, \code{resolved_page} e \code{title}.
+  \item \textbf{\texttt{bibliography} e \texttt{diagnostics}:} entradas \code{BibliographyEntry} extraídas do \code{.bbl} e lista ordenada de \code{Diagnostic} (\code{severity}, \code{code}, \code{message}, \code{suggestion}, \code{span}).
+\end{itemize}
+
+\begin{archbox}{Política de Evolução da IR (\texttt{hotspot:ir-schema})}
+Alterações em \code{schemas/ir-v1.schema.json} e \code{core/ir/src/model.rs} devem ser estritamente \textbf{aditivas e retrocompatíveis} (campos opcionais com \code{#[serde(default)]}), validadas contra o JSON Schema pelos testes de \code{core/ir} e integradas em PR curto antes que outras trilhas passem a depender delas.
+\end{archbox}
+
+% ============================================================================
+\section{Detalhamento Técnico dos Subsistemas}
+% ============================================================================
+
+\subsection{\texorpdfstring{\texttt{core/tex-runner}}{core/tex-runner} --- Execução Isolada e Extração de Verdade TeX}
+\begin{itemize}
+  \item \textbf{Descoberta multiplataforma} (\code{discovery.rs}): localiza \code{lualatex}, \code{bibtex} e \code{dvisvgm} no \code{PATH} e nos caminhos padrão de MacTeX, TeX Live, MiKTeX e TinyTeX.
+  \item \textbf{Sonda de layout} (\code{layout_probe.rs}): lê registradores reais do \code{LuaLaTeX} (\code{\paperwidth}, \code{\textwidth}, margens, \code{\parindent}, corpo da fonte) e nomes traduzidos pelo \code{babel}/classe (\texttt{Chapter}/\texttt{Capítulo}, \texttt{Contents}/\texttt{Sumário}, \texttt{Figure}/\texttt{Figura}, \texttt{Table}/\texttt{Tabela}, \texttt{References}/\texttt{Referências}).
+  \item \textbf{Parsers \texttt{.aux}, \texttt{.bbl} e \texttt{.log}:} interpreta \code{\newlabel} (incluindo formato expandido de 5 argumentos do \code{hyperref}, chaves aninhadas e \code{cleveref}), gera \code{bookmark_id} determinístico ASCII ($\leq 40$ chars), extrai \code{\bibitem} do BibTeX e transforma pacotes ausentes/erros do \code{.log} em \code{Diagnostic}.
+\end{itemize}
+
+\subsection{\texorpdfstring{\texttt{core/graphics}}{core/graphics} --- Externalização Vetorial Paralela}
+Extrai blocos \code{tikzpicture}, \code{pgfplots} e \code{tikz-cd} herdando bibliotecas e macros gráficas do preâmbulo (\code{extractor.rs}), compila microdocumentos \code{standalone} em paralelo (\code{LuaLaTeX} $\rightarrow$ \texttt{dvisvgm -{}-no-fonts} para converter glifos em curvas vetoriais \code{<path>}) e gera o fallback \textbf{PNG 2$\times$} em Rust puro via \code{resvg} + \code{tiny-skia} (\code{rasterizer.rs}), sem depender de Poppler ou ImageMagick externos.
+
+\subsection{\texorpdfstring{\texttt{core/frontend-tex}}{core/frontend-tex} --- Pré-processamento e Frontend Plugável}
+\begin{itemize}
+  \item \textbf{Pré-processamento e macros:} resolve \code{\input} e \code{\include} com guarda de ciclos (\code{preprocess.rs}) e expande \code{\newcommand}, \code{\renewcommand}, \code{\providecommand} (0--9 parâmetros + opcional) e \code{\DeclareMathOperator} com detecção de ciclo \code{FE012} (\code{macros.rs}).
+  \item \textbf{Cores, tabelas e relatórios:} resolve a paleta \code{xcolor} (\code{HTML}, \code{RGB}, \code{\colorlet}, misturas \code{cor!pct}), marca \code{longtable}, \code{tabularx}, \code{\rowcolor} e \code{\cellcolor} (\code{colors_and_tables.rs}) e extrai \code{fancyhdr} + diretivas \code{TOC}/\code{LOF}/\code{LOT} (\code{report_directives.rs}).
+  \item \textbf{Abstração \texttt{trait TexFrontend}:} desacopla o pipeline do \code{PandocFrontend} padrão, permitindo plugar frontends alternativos no futuro.
+\end{itemize}
+
+\subsection{\texorpdfstring{\texttt{core/math-omml} --- Compilador Nativo \LaTeX\ Math $\rightarrow$ OMML}{core/math-omml — Compilador Nativo LaTeX Math para OMML}}
+Implementado integralmente em Rust em quatro etapas (\code{lexer.rs} $\rightarrow$ \code{parser.rs}/\code{ast.rs} $\rightarrow$ \code{symbols.rs} $\rightarrow$ \code{omml.rs}). Cobre frações, raízes, operadores n-ários (\code{m:nary}), delimitadores extensíveis (\code{\left}, \code{\right}, \code{\Bigl}), acentos, estilos tipográficos, matrizes (\code{pmatrix}, \code{bmatrix}, \code{vmatrix}, \code{cases}, \code{aligned}), \code{\operatorname*}, \code{\underbrace}, \code{\overbrace}, \code{\overset}, \code{\underset}, \code{\cancel} e \code{\pmod}. Serializa exclusivamente entidades numéricas Unicode (nunca entidades nomeadas rejeitadas pelo Word) e degrada comandos desconhecidos com diagnósticos explícitos sem quebrar o XML.
+
+\subsection{\texorpdfstring{\texttt{core/ooxml-emitter}}{core/ooxml-emitter} --- Emissor Unificado \texorpdfstring{\texttt{.docx}}{.docx} (ECMA-376)}
+\begin{itemize}
+  \item \textbf{Resolução de estilos} (\code{template.rs}): suporta modo fiel 1:1 ao \LaTeX\ (padrão), perfis embutidos (\code{default}, \code{abnt}, \code{ieee} em 2 colunas, \code{corporate}) e arquivos externos \code{--template}.
+  \item \textbf{Seções e cabeçalhos/rodapés} (\code{elements/sections.rs}): gera \code{w:sectPr} para capa centralizada (\code{titlepage}), páginas \code{plain} na abertura de capítulos/sumário via \code{<w:titlePg/>} (\code{header_empty.xml} + \code{footer_plain.xml}), reinício de numeração (\code{w:start="1"}) e páginas exclusivas de floats.
+  \item \textbf{Tabelas de alta fidelidade} (\code{elements/tables.rs}): suporta \code{gridSpan}/\code{vMerge}, réguas \code{booktabs}, cabeçalho repetido (\code{<w:tblHeader/>}), proteção contra quebra de linha (\code{<w:cantSplit/>}), alinhamento ao topo (\texttt{<w:vAlign w:val="top"/>}), supressão de hifenização em células (\code{<w:suppressAutoHyphens/>}), espaçador determinístico de \texttt{220 twips} com \code{<w:keepNext/>} após legendas de \code{longtable} e larguras proporcionais ponderadas para \code{tabularx}.
+  \item \textbf{Equações, figuras, listas e campos:} equações numeradas em tabela invisível de 3 colunas e alinhamento \code{align} pelo \code{&} (\code{math.rs}); DrawingML com \code{asvg:svgBlip} + PNG fallback (\code{figures.rs}); campos \code{TOC}/\code{LOF}/\code{LOT} com prévia formatada e páginas do \code{.aux} (\code{toc.rs}); campos \code{SEQ} (incluindo \texttt{\textbackslash s 1}), bookmarks e \code{REF} (\code{fields.rs}).
+\end{itemize}
+
+\subsection{\texorpdfstring{\texttt{core/cli}}{core/cli} --- Binário \texorpdfstring{\texttt{tex2docx}}{tex2docx} e Normalizador OpenType}
+Expõe cinco subcomandos: \code{compile}, \code{inspect}, \code{doctor}, \code{generate-templates} e \code{install-fonts}. O módulo \code{font_fix.rs} normaliza tabelas OpenType (\code{OS/2}, \code{name} e checksums) das fontes \texttt{CMU Serif} / \texttt{Latin Modern} instaladas no usuário para evitar pesos sintéticos ou itálicos incorretos no Microsoft Word.
+
+% ============================================================================
+\section{Modelo de Segurança e Isolamento}
+% ============================================================================
+
+Documentos \code{.tex} são tratados como código potencialmente não confiável. A Tabela~\ref{tab:sec} resume as defesas ativas e verificadas por testes automatizados.
+
+\begin{table}[H]
+  \centering
+  \caption{Vetores de ameaça mitigados pelo núcleo do \textbf{DocTeX}.}
+  \label{tab:sec}
+  \renewcommand{\arraystretch}{1.16}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{L{3.1cm} Y L{5.3cm}}
+    \toprule
+    \rowcolor{doctextablehdr}
+    \textbf{Vetor de Risco} & \textbf{Mitigação Implementada} & \textbf{Teste Automatizado} \\
+    \midrule
+    \codesm{\write18} / \codesm{os.execute} & Execução sempre com \codesm{--no-shell-escape} e Lua restrito & \codexsm{security_blocks_write18_and_lua_os_execute} \\
+    \rowcolor{doctexrowalt}
+    Escrita fora do build & \codesm{openout_any=p} + diretório temporário exclusivo & \codexsm{compiles_minimal_fixture_and_extracts_exact_aux_labels_without_polluting_source} \\
+    Loops infinitos TeX & \textit{Timeout} rígido com encerramento forçado do processo & \codexsm{security_enforces_timeout_on_infinite_tex_loop} \\
+    \rowcolor{doctexrowalt}
+    Ciclos \codesm{\input}/\codesm{\include} & Pilha de arquivos canônicos visitados com erro explícito & \codexsm{preprocessor_guards_against_include_cycles} \\
+    Recursão de macros & Limite de profundidade de expansão + diagnóstico \codesm{FE012} & \codexsm{detects_recursive_macro_cycle_with_diagnostic_fe012} \\
+    \rowcolor{doctexrowalt}
+    Cadeia de suprimentos CI & \codesm{--locked}, \codesm{actions/checkout} por SHA, SHA-256 do Pandoc & \codexsm{.github/workflows/ci.yml} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Estratégia de Testes e CI Multiplataforma}
+% ============================================================================
+
+A garantia de qualidade combina testes em dois níveis e execução contínua nos três sistemas operacionais (Tabela~\ref{tab:ci}):
+
+\begin{itemize}
+  \item \textbf{Nível 1 (Isolamento por elemento e contratos):} micro-fixtures em \code{tests/elements/} (ex.: \code{m01_paragraphs_and_headings}, \code{m05_tables_booktabs}), testes unitários por crate e contratos críticos de aninhamento em \code{core/ooxml-emitter/tests/nesting_contracts.rs}.
+  \item \textbf{Nível 2 (Fixtures integradas \texttt{tests/fixtures/01..05/}):} \code{01-minimal} (artigo básico), \code{02-graphics-tikz} (múltiplos TikZ em paralelo), \code{03-academic-full} (teoremas, provas, notas de rodapé e BibTeX), \code{04-advanced-templates} (\code{align}, \code{vMerge}, ABNT e IEEE) e \code{05-corporate-report} (\code{report}, capa, \code{TOC}/\code{LOT}, \code{fancyhdr}, \code{xcolor}, \code{longtable} e \code{tabularx}).
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Matriz de validação contínua em \texttt{.github/workflows/ci.yml}.}
+  \label{tab:ci}
+  \renewcommand{\arraystretch}{1.16}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{L{2.8cm} L{2.7cm} L{2.2cm} Y}
+    \toprule
+    \rowcolor{doctextablehdr}
+    \textbf{Runner CI} & \textbf{fmt \& clippy} & \textbf{Build total} & \textbf{Suíte Executada} \\
+    \midrule
+    \codesm{ubuntu-24.04} & Obrigatório (\codesm{-D}) & \codesm{--no-run} & Suíte completa (TeX Live + Pandoc 3.14 + \codesm{xmllint} + \codesm{doctor.sh} + 63 testes) \\
+    \rowcolor{doctexrowalt}
+    \codesm{macos-latest} & Obrigatório (\codesm{-D}) & \codesm{--no-run} & Unitários multiplataforma + \codesm{math-omml} + \codesm{ooxml-emitter} com \codesm{xmllint} nativo \\
+    \codesm{windows-latest} & Obrigatório (\codesm{-D}) & \codesm{--no-run} & Unitários multiplataforma (\codesm{ir}, parsers, \codesm{cli}, extrator \codesm{graphics}, \codesm{frontend-tex}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Implementado Hoje vs.\ Evolução Planejada (Fases 2.5--3)}
+% ============================================================================
+
+A Tabela~\ref{tab:roadmap} delimita com clareza o que já está entregue na \code{main} frente às entregas abertas nas Issues \code{#9-#16} e nas próximas ondas da ADR 0003.
+
+\begin{table}[H]
+  \centering
+  \caption{Separação entre capacidades implementadas na \texttt{main} e evoluções planejadas.}
+  \label{tab:roadmap}
+  \renewcommand{\arraystretch}{1.18}
+  \footnotesize
+  \begin{tabularx}{\textwidth}{L{2.7cm} Y Y}
+    \toprule
+    \rowcolor{doctextablehdr}
+    \textbf{Domínio} & \textbf{Implementado e Validado (\texttt{main})} & \textbf{Planejado (Issues / Próximas Ondas)} \\
+    \midrule
+    \textbf{Core \& Módulos} & 7 crates Rust, IR v1 com JSON Schema, submódulos \codesm{elements/} (Onda 0 / ADR 0003) & Novos módulos \codesm{M08}, \codesm{M10}, \codesm{M13} (\codesm{tcolorbox}), \codesm{M15} (\codesm{listings}), \codesm{M16} (algoritmos), \codesm{M18}, \codesm{M23-M25} \\
+    \rowcolor{doctexrowalt}
+    \textbf{Gráficos (\texttt{M04b}/\texttt{M06})} & \codesm{tikzpicture}/\codesm{tikz-cd} em paralelo $\rightarrow$ SVG + PNG 2$\times$ (\codesm{resvg}); PNG/JPEG nativos & \textbf{Issue \#11:} \codesm{pgfplots} completo, \codesm{.pdf}/\codesm{.eps} vetorial, \codesm{\graphicspath}, \codesm{wrapfig} e \codesm{landscape} \\
+    \textbf{Qualidade \& OPC} & Validação via \codesm{xmllint} (macOS/Linux) e integridade ZIP/XML nos testes & \textbf{Issue \#9:} validador XML/OPC nativo em Rust nos 3 SOs \textbullet\ \textbf{Issue \#12:} hardening \codesm{--template} \textbullet\ \textbf{Issue \#13:} \codesm{validate} e \codesm{--json} \\
+    \rowcolor{doctexrowalt}
+    \textbf{Motor TeX \& Corpus} & Detecção automática de TeX Live/MacTeX/MiKTeX/TinyTeX; \codesm{.aux}/\codesm{.bbl}/\codesm{.log}/\codesm{layout_probe} & \textbf{Issue \#10:} gerenciador sob demanda de TinyTeX/CTAN \textbullet\ \textbf{Issue \#14:} corpus real (arXiv) \textbullet\ Frontends \codesm{LaTeXML}/\codesm{luamml} \\
+    \textbf{Desktop \& Release} & CLI \codesm{tex2docx} completa multiplataforma + \codesm{install-fonts} & \textbf{Issue \#15:} aplicativo Desktop Tauri v2 (\codesm{desktop/}) \textbullet\ \textbf{Issue \#16:} instaladores \codesm{.dmg}, \codesm{.msi}/\codesm{.exe}, \codesm{.AppImage}/\codesm{.deb} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Documentação Complementar no Repositório}
+% ============================================================================
+
+\begin{itemize}
+  \item \code{docs/ARCHITECTURE.md} --- versão Markdown viva e navegável desta especificação técnica.
+  \item \code{docs/ELEMENTS_MATRIX.md} --- matriz viva de cobertura das 38 unidades (\code{C1-C4} + \code{M01-M29}).
+  \item \code{docs/adr/0001-core-architecture.md} e \code{docs/adr/0003-modular-elements-architecture.md} --- registros de decisão arquitetural.
+  \item \code{docs/ROADMAP.md} --- plano incremental em 3 fases e critérios de aceite.
+  \item \code{AGENTS.md} e \code{CONTRIBUTING.md} --- governança colaborativa, trilhas paralelas, \textit{hotspots} e guia de contribuição.
+  \item \code{schemas/ir-v1.schema.json} --- contrato JSON Schema formal da Representação Intermediária Canônica v1.
+\end{itemize}
+
+\end{document}
