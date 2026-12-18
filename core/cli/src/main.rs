@@ -1,6 +1,11 @@
 //! CLI oficial `tex2docx` — compilador open-source LaTeX → DOCX.
 
 mod font_fix;
+mod report;
+
+use serde_json::json;
+use std::time::Instant;
+use tex2docx_ooxml_emitter::validator;
 
 use std::env;
 use std::ffi::OsStr;
@@ -24,7 +29,8 @@ fn main() -> ExitCode {
     match args[0].as_str() {
         "compile" => cmd_compile(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
-        "doctor" => cmd_doctor(),
+        "doctor" => cmd_doctor(&args[1..]),
+        "validate" => cmd_validate(&args[1..]),
         "generate-templates" => cmd_generate_templates(&args[1..]),
         "install-fonts" => cmd_install_fonts(),
         other => {
@@ -40,137 +46,216 @@ fn print_usage() {
         "tex2docx v{} — Compilador LaTeX (.tex) para Word (.docx)\n\
 \n\
 USO:\n\
-  tex2docx compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--no-tex]\n\
+  tex2docx compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex] [--json]\n\
   tex2docx inspect <arquivo.tex> [--no-tex]\n\
   tex2docx generate-templates [diretorio]\n\
   tex2docx install-fonts\n\
-  tex2docx doctor\n",
+  tex2docx validate <arquivo.docx> [--json]\n  tex2docx doctor [--json]\n",
         env!("CARGO_PKG_VERSION")
     );
 }
 
-fn cmd_compile(args: &[String]) -> ExitCode {
-    let mut input: Option<PathBuf> = None;
-    let mut output: Option<PathBuf> = None;
-    let mut report: Option<PathBuf> = None;
-    let mut template_path: Option<PathBuf> = None;
-    let mut profile: Option<StyleProfile> = None;
-    let mut run_tex_engine = true;
+fn failure(command: &str, machine: bool, code: u8, message: impl std::fmt::Display) -> ExitCode {
+    if machine {
+        println!(
+            "{}",
+            json!({"command":command,"ok":false,"error":message.to_string()})
+        );
+    } else {
+        eprintln!("Erro: {message}");
+    }
+    ExitCode::from(code)
+}
 
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "-o" | "--output" => {
-                i += 1;
-                if let Some(val) = args.get(i) {
-                    output = Some(PathBuf::from(val));
-                } else {
-                    eprintln!("Erro: faltou valor após -o/--output.");
-                    return ExitCode::from(2);
+fn cmd_validate(args: &[String]) -> ExitCode {
+    let machine = args.iter().any(|a| a == "--json");
+    let mut positional = args.iter().filter(|a| *a != "--json");
+    let Some(path) = positional
+        .next()
+        .filter(|p| !p.starts_with('-') && positional.next().is_none())
+    else {
+        return failure(
+            "validate",
+            machine,
+            2,
+            "use tex2docx validate <arquivo.docx> [--json]",
+        );
+    };
+    let result = fs::File::open(path)
+        .map_err(|e| format!("falha ao ler '{path}': {e}"))
+        .and_then(validator::validate_reader);
+    if machine {
+        println!(
+            "{}",
+            json!({"command":"validate","file":path,"ok":result.is_ok(),"valid":result.is_ok(),"error":result.as_ref().err()})
+        );
+    } else if let Err(error) = &result {
+        eprintln!("Falha na validação de '{path}': {error}");
+    } else {
+        println!("OK: '{path}' válido (OPC Tier 0).");
+    }
+    if result.is_ok() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+struct CompileOptions {
+    tex_path: PathBuf,
+    docx_path: PathBuf,
+    report: Option<PathBuf>,
+    v2: bool,
+    run_tex_engine: bool,
+    emit_cfg: EmitConfig,
+}
+
+impl CompileOptions {
+    fn parse(args: &[String], machine: bool) -> Result<Self, String> {
+        let mut input = None;
+        let mut output = None;
+        let mut report = None;
+        let mut template_path = None;
+        let mut profile = None;
+        let mut run_tex_engine = true;
+        let mut schema = None;
+        let mut iter = args.iter();
+        while let Some(arg) = iter.next() {
+            let mut value = || {
+                iter.next()
+                    .filter(|s| !s.is_empty() && !s.starts_with("--") && *s != "-o")
+                    .ok_or_else(|| format!("faltou valor após {arg}."))
+            };
+            match arg.as_str() {
+                "--json" => {}
+                "--no-tex" => run_tex_engine = false,
+                "-o" | "--output" => output = Some(PathBuf::from(value()?)),
+                "--template" => template_path = Some(PathBuf::from(value()?)),
+                "--report" => report = Some(PathBuf::from(value()?)),
+                "--profile" => {
+                    let val = value()?;
+                    profile = Some(StyleProfile::parse(val).ok_or_else(|| {
+                        format!("perfil inválido '{val}'. Use default, abnt, ieee ou corporate.")
+                    })?);
                 }
-            }
-            "--template" => {
-                i += 1;
-                if let Some(val) = args.get(i) {
-                    template_path = Some(PathBuf::from(val));
-                } else {
-                    eprintln!("Erro: faltou valor após --template.");
-                    return ExitCode::from(2);
-                }
-            }
-            "--profile" => {
-                i += 1;
-                if let Some(val) = args.get(i) {
-                    match StyleProfile::parse(val) {
-                        Some(p) => profile = Some(p),
-                        None => {
-                            eprintln!(
-                                "Erro: perfil inválido '{val}'. Use: default, abnt, ieee ou corporate."
-                            );
-                            return ExitCode::from(2);
-                        }
+                "--report-schema" => {
+                    let val = value()?;
+                    if schema.is_some() || !matches!(val.as_str(), "v1" | "v2") {
+                        return Err("informe --report-schema uma vez, com v1 ou v2.".into());
                     }
-                } else {
-                    eprintln!("Erro: faltou valor após --profile.");
-                    return ExitCode::from(2);
+                    schema = Some(val.as_str());
                 }
-            }
-            "--report" => {
-                i += 1;
-                if let Some(val) = args.get(i) {
-                    report = Some(PathBuf::from(val));
-                } else {
-                    eprintln!("Erro: faltou valor após --report.");
-                    return ExitCode::from(2);
+                flag if flag.starts_with('-') => {
+                    return Err(format!("flag desconhecida '{flag}'."));
                 }
-            }
-            "--no-tex" => {
-                run_tex_engine = false;
-            }
-            arg if arg.starts_with('-') => {
-                eprintln!("Erro: flag desconhecida '{arg}'.");
-                return ExitCode::from(2);
-            }
-            arg => {
-                if input.is_none() {
-                    input = Some(PathBuf::from(arg));
-                } else {
-                    eprintln!("Erro: argumento posicional inesperado '{arg}'.");
-                    return ExitCode::from(2);
-                }
+                path if input.is_none() => input = Some(PathBuf::from(path)),
+                path => return Err(format!("argumento posicional inesperado '{path}'.")),
             }
         }
-        i += 1;
+        let Some(tex_path) = input else {
+            return Err("informe o arquivo .tex de entrada.".into());
+        };
+        if schema.is_some() && report.is_none() && !machine {
+            return Err("--report-schema requer --report ou --json.".into());
+        }
+        let docx_path = output.unwrap_or_else(|| tex_path.with_extension("docx"));
+        if report.as_ref() == Some(&docx_path) || report.as_ref() == Some(&tex_path) {
+            return Err(
+                "o relatório precisa de um caminho diferente da entrada e da saída.".into(),
+            );
+        }
+        Ok(Self {
+            tex_path,
+            docx_path,
+            report,
+            v2: schema == Some("v2"),
+            run_tex_engine,
+            emit_cfg: EmitConfig {
+                profile,
+                template_path,
+            },
+        })
     }
+}
 
-    let Some(tex_path) = input else {
-        eprintln!("Erro: informe o arquivo .tex de entrada.");
-        return ExitCode::from(2);
+fn cmd_compile(args: &[String]) -> ExitCode {
+    let machine = args.iter().any(|a| a == "--json");
+    let usage = |message: String| failure("compile", machine, 2, message);
+    let failed = |message: String| failure("compile", machine, 1, message);
+    let CompileOptions {
+        tex_path,
+        docx_path,
+        report,
+        v2,
+        run_tex_engine,
+        emit_cfg,
+    } = match CompileOptions::parse(args, machine) {
+        Ok(opts) => opts,
+        Err(message) => return usage(message),
     };
-    let docx_path = output.unwrap_or_else(|| tex_path.with_extension("docx"));
-
+    let started = Instant::now();
     let config = FrontendConfig {
         run_tex_engine,
         ..FrontendConfig::default()
     };
-
     let mut doc = match compile_tex_to_ir(&tex_path, &config) {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("Erro na compilação LaTeX → IR: {e}");
-            return ExitCode::FAILURE;
-        }
+        Ok(doc) => doc,
+        Err(e) => return failed(format!("falha na compilação LaTeX → IR: {e}")),
     };
-
-    let emit_cfg = EmitConfig {
-        profile,
-        template_path,
+    let frontend = started.elapsed();
+    let started = Instant::now();
+    let emitted = match emit_docx_to_file_with_config(&doc, &docx_path, &emit_cfg) {
+        Ok(result) => result,
+        Err(e) => return failed(format!("falha ao emitir .docx: {e}")),
     };
-
-    let emit_res = match emit_docx_to_file_with_config(&doc, &docx_path, &emit_cfg) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("Erro ao emitir .docx: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
-
-    doc.diagnostics.extend(emit_res.diagnostics);
-
-    if let Some(report_path) = report {
-        match serde_json::to_string_pretty(&doc.diagnostics) {
-            Ok(json) => {
-                if let Err(e) = fs::write(&report_path, json) {
-                    eprintln!(
-                        "Aviso: falha ao gravar relatório '{}': {e}",
-                        report_path.display()
-                    );
-                }
+    let emission = started.elapsed();
+    doc.diagnostics.extend(emitted.diagnostics);
+    let mut summary = serde_json::Value::Null;
+    let mut opc = Ok(());
+    if machine || v2 {
+        let started = Instant::now();
+        opc = validator::validate_docx(&emitted.bytes);
+        let times = report::Timings {
+            frontend,
+            emission,
+            validation: started.elapsed(),
+        };
+        summary = report::envelope(&doc, times, &opc);
+        summary["output"] = json!(docx_path.to_string_lossy());
+        summary["bytes"] = json!(emitted.bytes.len());
+    }
+    if let Some(path) = report {
+        let serialized = if v2 {
+            serde_json::to_string_pretty(&summary)
+        } else {
+            serde_json::to_string_pretty(&doc.diagnostics)
+        };
+        let saved = serialized
+            .map_err(std::io::Error::other)
+            .and_then(|data| fs::write(&path, data));
+        if let Err(e) = saved {
+            let message = format!("falha ao gravar relatório '{}': {e}", path.display());
+            if v2 {
+                return failed(message);
             }
-            Err(e) => eprintln!("Aviso: falha ao serializar relatório: {e}"),
+            eprintln!("Aviso: {message}");
+            if machine {
+                summary["report_warning"] = json!(message);
+            }
         }
     }
-
+    if machine {
+        println!("{summary}");
+    }
+    if let Err(e) = opc {
+        if !machine {
+            eprintln!("Erro de validação OPC: {e}");
+        }
+        return ExitCode::FAILURE;
+    }
+    if machine {
+        return ExitCode::SUCCESS;
+    }
     let warnings = doc
         .diagnostics
         .iter()
@@ -186,7 +271,7 @@ fn cmd_compile(args: &[String]) -> ExitCode {
         "OK: '{}' -> '{}' ({} bytes | {} rótulos .aux | {} avisos | {} erros)",
         tex_path.display(),
         docx_path.display(),
-        emit_res.bytes.len(),
+        emitted.bytes.len(),
         doc.labels.len(),
         warnings,
         errors
@@ -256,23 +341,34 @@ fn cmd_generate_templates(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn cmd_doctor() -> ExitCode {
+fn cmd_doctor(args: &[String]) -> ExitCode {
+    let machine = args.iter().any(|a| a == "--json");
+    if args.iter().any(|a| a != "--json") {
+        return failure("doctor", machine, 2, "use tex2docx doctor [--json]");
+    }
+    let mut tools = json!({});
     let mut ok = true;
-
     for (label, found) in [
         ("lualatex", find_lualatex(None)),
         ("dvisvgm", find_tex_binary("dvisvgm")),
         ("pandoc", find_pandoc(None)),
     ] {
-        match found {
-            Some(path) => println!("[OK]   {label:<10} -> {}", path.display()),
-            None => {
-                println!("[FAIL] {label:<10} -> NÃO ENCONTRADO");
-                ok = false;
-            }
+        ok &= found.is_some();
+        if machine {
+            tools[label] =
+                json!({"found":found.is_some(),"path":found.as_ref().map(|p|p.to_string_lossy())});
+        } else if let Some(path) = found {
+            println!("[OK]   {label:<10} -> {}", path.display());
+        } else {
+            println!("[FAIL] {label:<10} -> NÃO ENCONTRADO");
         }
     }
-
+    if machine {
+        println!(
+            "{}",
+            json!({"command":"doctor","ok":ok,"tools":tools,"error":(!ok).then_some("ferramentas ausentes")})
+        );
+    }
     if ok {
         ExitCode::SUCCESS
     } else {

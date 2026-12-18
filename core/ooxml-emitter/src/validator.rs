@@ -54,7 +54,12 @@ pub fn validate_xml(name: &str, bytes: &[u8]) -> Result<(), String> {
 
 /// Valida um DOCX em memória sem extrair arquivos em disco.
 pub fn validate_docx(bytes: &[u8]) -> Result<(), String> {
-    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("ZIP: {e}"))?;
+    validate_reader(Cursor::new(bytes))
+}
+
+/// Valida diretamente um arquivo ou outro leitor com acesso aleatório.
+pub fn validate_reader<R: Read + Seek>(reader: R) -> Result<(), String> {
+    let mut zip = ZipArchive::new(reader).map_err(|e| format!("ZIP: {e}"))?;
     validate_archive(&mut zip)
 }
 
