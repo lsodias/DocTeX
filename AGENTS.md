@@ -45,7 +45,7 @@ a divisão por trilha/domínio:
 
 | Trilha | Label | Escopo principal |
 | --- | --- | --- |
-| **Editorial & Relatórios** | `trilha:editorial` | `core/frontend-tex`, `core/graphics`, `core/ooxml-emitter/src/document_xml.rs`, `templates/` |
+| **Editorial & Relatórios** | `trilha:editorial` | `core/frontend-tex/src/elements/`, `core/graphics`, `core/ooxml-emitter/src/elements/`, `templates/`, `tests/elements/` |
 | **Qualidade, OPC & Segurança** | `trilha:qa-opc` | Validador XML/OPC nativo, `core/ooxml-emitter/src/template.rs`, `tests/validators/`, `.github/workflows/` |
 | **Motor TeX, Math & Corpus** | `trilha:tex-corpus` | `core/tex-runner`, `core/math-omml`, `scripts/`, `tests/corpus/` |
 | **Desktop & Distribuição** | `trilha:desktop` | `desktop/` (Tauri v2) e scripts de empacotamento |
@@ -53,14 +53,14 @@ a divisão por trilha/domínio:
 ### Regras para arquivos quentes (*hotspots*)
 Coordene previamente na Issue (e adicione o label `hotspot:*`) antes de alterar:
 - **`hotspot:ir-schema`** — `schemas/ir-v1.schema.json` e `core/ir/src/model.rs`: mudanças devem ser **aditivas e retrocompatíveis** com a IR v1, preferencialmente integradas em PR curto antes que outras trilhas dependam delas.
-- **`hotspot:ooxml`** — `core/ooxml-emitter/src/document_xml.rs` e `core/frontend-tex/src/pandoc.rs`: evite refatorações amplas fora do escopo da tarefa; prefira novos helpers/módulos coesos.
+- **`hotspot:ooxml`** — `core/ooxml-emitter/src/document_xml.rs` e `core/frontend-tex/src/pandoc.rs`: mantidos como orquestradores enxutos; novos elementos textuais (`M01–M29`, ADR 0003) devem viver em submódulos dedicados sob `elements/`.
 - **`hotspot:cargo-deps`** — `core/Cargo.toml` e `core/Cargo.lock`: novas dependências devem ser justificadas na Issue/PR e vir de crates maduros no `crates.io` (evite dependências Git instáveis pré-`1.0`).
 
 ---
 
 ## 3. Durante o desenvolvimento
 
-- Consulte `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` e `docs/adr/`.
+- Consulte `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/ELEMENTS_MATRIX.md` e `docs/adr/` (em especial o ADR 0003 para modularização por elementos textuais).
   Separe o que está planejado do que já foi implementado e validado.
 - Preserve a IR versionada em `schemas/ir-v1.schema.json` e o isolamento entre
   `ir`, `tex-runner`, `graphics`, `frontend-tex`, `math-omml`, `ooxml-emitter` e `cli`.
