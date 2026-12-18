@@ -5,6 +5,7 @@ pub(crate) mod elements;
 pub mod emitter;
 pub mod parts;
 pub mod template;
+pub mod validator;
 
 pub use emitter::{
     EmitConfig, EmitError, EmitResult, emit_docx_bytes, emit_docx_bytes_with_config,

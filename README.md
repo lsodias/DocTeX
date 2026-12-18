@@ -8,7 +8,7 @@ Compilador **open-source, gratuito e multiplataforma (macOS, Windows e Linux)** 
 
 O executável atual é `tex2docx`. Use Git, Rust estável com Cargo, Pandoc **3.14**
 e uma distribuição TeX com LuaLaTeX, BibTeX, dvisvgm, TikZ, standalone, cancel e
-multirow. Os testes também usam `xmllint`. O Pandoc 3.1.3 perde rótulos de
+multirow. O diagnóstico `scripts/doctor.sh` usa `xmllint`. O Pandoc 3.1.3 perde rótulos de
 equações em dois exemplos do projeto.
 
 Após aceitar o convite do GitHub, faça o primeiro clone em uma pasta nova.
@@ -55,8 +55,8 @@ Aguarde os três resultados da [integração contínua](https://github.com/lsodi
 e a revisão antes de integrar.
 O Linux executa `rustfmt`, `clippy` e a suíte completa. Windows e macOS
 verificam formatação e `clippy`, compilam todos os testes e executam os testes
-de esquema, parsers de AUX/BBL/LOG, pré-processador, extrator gráfico e CLI
-(com validação OMML/OOXML adicional no macOS via `xmllint`).
+de esquema, parsers de AUX/BBL/LOG, pré-processador, extrator gráfico e CLI.
+Os três sistemas validam OMML e DOCX em Rust. A suíte usa `roxmltree` e dispensa `xmllint`.
 
 ## Documentação Principal
 

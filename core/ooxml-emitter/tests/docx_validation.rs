@@ -1,5 +1,5 @@
-use std::io::{Cursor, Read, Write};
-use std::process::{Command, Stdio};
+use std::io::{Cursor, Read};
+
 use tex2docx_ir::{
     Author, BibliographyEntry, Block, Document, GeneratedListKind, HeaderFooterConfig, Inline,
     LabelEntry, LabelKind, LayoutMetadata, Metadata, RefKind, TableCell, TableRow, TextAlign,
@@ -10,27 +10,8 @@ use tex2docx_ooxml_emitter::{
 };
 use zip::ZipArchive;
 
-fn assert_xml_valid(name: &str, bytes: &[u8]) {
-    let mut child = Command::new("xmllint")
-        .args(["--noout", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("xmllint deve estar disponível");
-
-    child.stdin.take().unwrap().write_all(bytes).unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(
-        out.status.success(),
-        "xmllint rejeitou '{name}'!\nstderr: {}\ncontent:\n{}",
-        String::from_utf8_lossy(&out.stderr),
-        String::from_utf8_lossy(bytes)
-    );
-}
-
 #[test]
-fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
+fn emits_valid_opc_docx_where_every_xml_part_passes_tier_zero() {
     let mut doc = Document::new();
     doc.metadata = Metadata {
         title: vec![Inline::plain("Artigo de Validação OOXML")],
@@ -210,6 +191,7 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
     assert!(emitted.diagnostics.is_empty());
 
     let mut archive = ZipArchive::new(Cursor::new(emitted.bytes)).expect("ZIP deve ser válido");
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let required_entries = [
         "[Content_Types].xml",
         "_rels/.rels",
@@ -239,7 +221,7 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
             .into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
-        assert_xml_valid(&name, &buf);
+
         if name == "word/document.xml" {
             doc_xml_text = String::from_utf8(buf).unwrap();
         } else if name == "word/_rels/document.xml.rels" {
@@ -374,6 +356,7 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
     assert!(emitted.diagnostics.is_empty());
 
     let mut archive = ZipArchive::new(Cursor::new(emitted.bytes)).expect("ZIP deve ser válido");
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut archive).unwrap();
     let mut doc_xml = String::new();
     let mut header_xml = String::new();
     let mut footer_xml = String::new();
@@ -386,7 +369,7 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
         let name = entry.name().expect("nome válido").into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
-        assert_xml_valid(&name, &buf);
+
         match name.as_str() {
             "word/document.xml" => doc_xml = String::from_utf8(buf).unwrap(),
             "word/header1.xml" => header_xml = String::from_utf8(buf).unwrap(),
@@ -453,13 +436,14 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
     )
     .expect("emissão com perfil CorporateReport deve funcionar");
     let mut corp_archive = ZipArchive::new(Cursor::new(corp.bytes)).expect("ZIP válido");
+    tex2docx_ooxml_emitter::validator::validate_archive(&mut corp_archive).unwrap();
     let mut styles_xml = String::new();
     for i in 0..corp_archive.len() {
         let mut entry = corp_archive.by_index(i).unwrap();
         let name = entry.name().unwrap().into_owned();
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).unwrap();
-        assert_xml_valid(&name, &buf);
+
         if name == "word/styles.xml" {
             styles_xml = String::from_utf8(buf).unwrap();
         }

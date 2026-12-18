@@ -2,7 +2,7 @@
 
 Este documento descreve em detalhes a arquitetura técnica do **DocTeX**, um compilador open-source, gratuito e multiplataforma (**macOS, Windows e Linux**) desenvolvido em **Rust**, cujo executável atual é `tex2docx`. Seu objetivo é converter documentos LaTeX (`.tex`) em arquivos Microsoft Word (`.docx`) nativos e totalmente editáveis, com máxima fidelidade visual e estrutural ao PDF produzido pelo próprio compilador TeX.
 
-> **Escopo deste documento:** separa explicitamente o que está **implementado e validado na `main`** (7 crates Rust, 63 testes automatizados, CI nos 3 sistemas operacionais e arquitetura modular da [ADR 0003](adr/0003-modular-elements-architecture.md)) do que está **planejado** para as próximas ondas e fases.
+> **Escopo deste documento:** separa explicitamente o que está **implementado e validado na `main`** (7 crates Rust, 78 testes automatizados, CI nos 3 sistemas operacionais e arquitetura modular da [ADR 0003](adr/0003-modular-elements-architecture.md)) do que está **planejado** para as próximas ondas e fases.
 
 ---
 
@@ -108,10 +108,10 @@ flowchart LR
 | `tex2docx-graphics` | [`core/graphics/`](../core/graphics/) | Extração de blocos TikZ/PGFPlots/tikz-cd, compilação paralela `standalone` + `dvisvgm`, rasterização PNG 2× (`resvg`) e leitura de dimensões | `extractor.rs`, `compiler.rs`, `rasterizer.rs` | `graphics_pipeline.rs` (2 testes) |
 | `tex2docx-frontend-tex` | [`core/frontend-tex/`](../core/frontend-tex/) | Pré-processamento, expansão de macros, diretivas de relatório/cores/tabelas, trait `TexFrontend`, adapter `PandocFrontend` e pipeline até IR | `pipeline.rs`, `preprocess.rs`, `macros.rs`, `report_directives.rs`, `colors_and_tables.rs`, `frontend.rs`, `pandoc.rs`, `elements/*` | unitários (11) + `frontend_pipeline.rs` (6) |
 | `tex2docx-math-omml` | [`core/math-omml/`](../core/math-omml/) | Compilador nativo LaTeX Math → OMML (lexer, parser recursivo, AST, tabela de símbolos Unicode numéricos, serializador XML) | `lexer.rs`, `parser.rs`, `ast.rs`, `symbols.rs`, `omml.rs` | `omml_translation.rs` (7 testes) |
-| `tex2docx-ooxml-emitter` | [`core/ooxml-emitter/`](../core/ooxml-emitter/) | Perfis editoriais/templates, partes ECMA-376, orquestrador `document_xml.rs`, submódulos de elementos e empacotador OPC/ZIP | `emitter.rs`, `template.rs`, `parts.rs`, `document_xml.rs`, `elements/*` | `docx_validation.rs` (2) + `nesting_contracts.rs` (5) |
+| `tex2docx-ooxml-emitter` | [`core/ooxml-emitter/`](../core/ooxml-emitter/) | Perfis editoriais/templates, partes ECMA-376, orquestrador `document_xml.rs`, submódulos de elementos e empacotador OPC/ZIP | `emitter.rs`, `template.rs`, `parts.rs`, `document_xml.rs`, `elements/*` | `docx_validation.rs` (2) + `nesting_contracts.rs` (5) + `template_tests` (5) + `opc_validator.rs` (10) |
 | `tex2docx-cli` | [`core/cli/`](../core/cli/) | Interface de linha de comando (`tex2docx`), geração de templates de referência e instalação/normalização de fontes (`font_fix.rs`) | `main.rs`, `font_fix.rs` | unitários (5) + `end_to_end_cli.rs` (9) |
 
-**Total atual na `main`:** **63 testes automatizados** (unitários, de contrato, de segurança, de validação XML e de ponta a ponta).
+**Total atual na `main`:** **78 testes automatizados** (unitários, de contrato, de segurança, de validação XML e de ponta a ponta).
 
 ---
 
@@ -290,7 +290,15 @@ O compilador trata documentos `.tex` de entrada como **código potencialmente n�
 | Recursão infinita em `\newcommand` | Limite de profundidade de expansão + diagnóstico `FE012` | `detects_recursive_macro_cycle_with_diagnostic_fe012` |
 | Integridade da cadeia de suprimentos (CI) | `Cargo.lock` travado (`--locked`), `actions/checkout` fixado por SHA, verificação SHA-256 do pacote `pandoc` na CI | `.github/workflows/ci.yml` |
 
-> **Hardening planejado (Issue #12):** validação defensiva de entradas `--template` contra *Zip Slip*, *Zip Bombs* (limites de taxa/tamanho descomprimido) e XML malformado.
+O carregador `--template` limita a descompressão a 16 MiB por entrada e 64 MiB no total. Rejeita caminhos inseguros e DTD nas partes importadas.
+
+### Validação XML/OPC Tier 0
+
+O módulo público [validator](../core/ooxml-emitter/src/validator.rs) aceita bytes de um DOCX em `validate_docx`, um ZIP aberto em `validate_archive` ou uma parte XML em `validate_xml`. A API devolve `Result<(), String>` com a primeira falha. Os testes OMML usam o mesmo parser Rust, `roxmltree 0.20`, como dependência de desenvolvimento.
+
+O perfil do DocTeX exige o documento principal em `word/document.xml` e estilos em `word/styles.xml`. A leitura confere a cobertura de tipos, segue os vínculos da raiz e verifica cada arquivo de relacionamentos no escopo da parte de origem. Exige caminhos internos relativos canônicos sem escapes URI. Alvos externos nunca são acessados. Cada parte XML deve usar UTF-8 sem DTD, com até 64 MiB e um milhão de nós no pacote.
+
+Os testes conferem namespaces, pares de bookmarks por parte, IDs de desenho únicos no pacote, estilos e referências de seção. A verificação não cobre XSD, renderização nem atualização de campos pelo Word. O diagnóstico independente `scripts/doctor.sh` ainda executa `xmllint` no Linux.
 
 ---
 
@@ -314,9 +322,9 @@ Cada push/PR passa obrigatoriamente por **3 sistemas operacionais**:
 
 | Runner | Formatação & Clippy (`-D warnings`) | Compilação total (`--no-run`) | Testes executados |
 | --- | :---: | :---: | --- |
-| `ubuntu-24.04` | ✅ | ✅ | **Suíte completa** (TeX Live + Pandoc 3.14 + `xmllint` + `scripts/doctor.sh` + 63 testes) |
-| `macos-latest` | ✅ | ✅ | Unitários multiplataforma + `tex2docx-math-omml` + `tex2docx-ooxml-emitter` com `xmllint` nativo |
-| `windows-latest` | ✅ | ✅ | Unitários multiplataforma (`ir`, parsers, `cli`, extrator `graphics`, `frontend-tex`) |
+| `ubuntu-24.04` | ✅ | ✅ | **Suíte completa** (TeX Live + Pandoc 3.14 + `xmllint` + `scripts/doctor.sh`) |
+| `macos-latest` | ✅ | ✅ | Unitários multiplataforma + `tex2docx-math-omml` + `tex2docx-ooxml-emitter` em Rust puro |
+| `windows-latest` | ✅ | ✅ | Unitários multiplataforma (`ir`, parsers, `cli`, extrator `graphics`, `frontend-tex`) + `tex2docx-math-omml` + `tex2docx-ooxml-emitter` |
 
 ---
 
@@ -328,7 +336,7 @@ Para manter rigor técnico entre o estado atual e o roadmap ([`docs/ROADMAP.md`]
 | --- | --- | --- |
 | **Core & Modularidade** | 7 crates Rust, IR v1 validada por JSON Schema, submódulos `elements/` (Onda 0 / ADR 0003) | Expansão incremental dos módulos abertos `M08`, `M10`, `M13`, `M15`, `M16`, `M18`, `M23–M25`, `M27–M28` |
 | **Gráficos (`M04b`/`M06`)** | `tikzpicture` e `tikz-cd` em paralelo → `dvisvgm --no-fonts` (SVG) + `resvg` (PNG 2×); PNG/JPEG nativos | **Issue #11:** `pgfplots` completo, figuras `.pdf`/`.eps` (via `pdftocairo`/`dvisvgm`), `\graphicspath`, `wrapfig` e `landscape` |
-| **Validação OPC/XML** | Validação via `xmllint` (macOS/Linux) e ZIP/estrutura nos testes | **Issue #9:** validador XML/OPC nativo em Rust nos 3 SOs (incluindo Windows) • **Issue #12:** hardening `--template` • **Issue #13:** subcomando `tex2docx validate` e `--json` |
+| **Validação OPC/XML** | Validação nativa Tier 0 nos três sistemas e proteção de `--template` | **Issue #13:** subcomando `tex2docx validate` e `--json` |
 | **Motor TeX & Corpus** | Detecção automática de TeX Live / MacTeX / MiKTeX / TinyTeX; `.aux`/`.bbl`/`.log`/`layout_probe` | **Issue #10:** instalador/gerenciador sob demanda de **TinyTeX** e pacotes CTAN • **Issue #14:** corpus real (arXiv/relatórios) e métricas de regressão • Frontends alternativos (`LaTeXML`/`latexml-oxide`/`luamml`) |
 | **Interface & Distribuição** | CLI `tex2docx` multiplataforma completa | **Issue #15:** aplicativo Desktop **Tauri v2** (`desktop/`) • **Issue #16:** empacotamento `.dmg` (fora da App Store), `.msi`/`.exe`, `.AppImage`/`.deb` |
 
