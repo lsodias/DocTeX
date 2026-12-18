@@ -159,6 +159,15 @@ pub struct ResolvedTemplate {
 impl ResolvedTemplate {
     /// Constrói um template 100% fiel à geometria, fonte e espaçamento reportados pelo próprio `LuaLaTeX`.
     pub fn from_tex_layout(layout: Option<&LayoutMetadata>) -> Self {
+        Self::from_tex_layout_for_class(layout, false)
+    }
+
+    /// Constrói um template 100% fiel ao `LuaLaTeX`, ajustando a hierarquia tipográfica
+    /// quando o documento usa classe com capítulos (`report`, `book`, `scrreprt`, `scrbook`, `memoir`).
+    pub fn from_tex_layout_for_class(
+        layout: Option<&LayoutMetadata>,
+        is_report_class: bool,
+    ) -> Self {
         let paper_w = layout
             .and_then(|l| l.paper_width_pt)
             .map_or(11906, tex_pt_to_twips);
@@ -220,6 +229,7 @@ impl ResolvedTemplate {
                 &mono_font,
                 body_font_size_hp,
                 parindent_twips,
+                is_report_class,
             ),
             sect_pr_xml,
             full_width_header_sect_pr_xml,
@@ -424,21 +434,55 @@ fn default_sect_pr_xml() -> String {
     .to_string()
 }
 
-/// Gera `word/styles.xml` espelhando 1:1 a tipografia clássica do LaTeX (`article` 10pt/11pt/12pt).
+/// Gera `word/styles.xml` espelhando 1:1 a tipografia clássica do LaTeX (`article`/`report` 10pt/11pt/12pt).
 fn latex_faithful_styles_xml(
     body_font: &str,
     mono_font: &str,
     body_hp: u32,
     parindent_twips: u32,
+    is_report_class: bool,
 ) -> String {
     let f = xml_escape(body_font);
     let mf = xml_escape(mono_font);
-    // Escala tipográfica exata do `article.cls` / `size12.clo`:
-    // `\LARGE` = 1.728x (20.74pt), `\Large` = 1.44x (17.28pt), `\large` = 1.20x (14.4pt), `\small` = 0.91x (10.95pt)
+    // Escala tipográfica exata do `article.cls` / `report.cls` / `size12.clo`:
+    // `\Huge` = 2.074x (24.88pt), `\LARGE` = 1.728x (20.74pt), `\Large` = 1.44x (17.28pt),
+    // `\large` = 1.20x (14.4pt), `\small` = 0.91x (10.95pt)
     let title_hp = ((f64::from(body_hp) * 1.728).round() as u32).max(32);
-    let h1_hp = ((f64::from(body_hp) * 1.44).round() as u32).max(28);
-    let h2_hp = ((f64::from(body_hp) * 1.20).round() as u32).max(24);
-    let author_hp = h2_hp;
+    let huge_hp = ((f64::from(body_hp) * 2.074).round() as u32).max(40);
+    let large_cap_hp = ((f64::from(body_hp) * 1.44).round() as u32).max(28);
+    let large_hp = ((f64::from(body_hp) * 1.20).round() as u32).max(24);
+    let h1_hp = if is_report_class {
+        huge_hp
+    } else {
+        large_cap_hp
+    };
+    let h2_hp = if is_report_class {
+        large_cap_hp
+    } else {
+        large_hp
+    };
+    let h3_hp = if is_report_class { large_hp } else { body_hp };
+    let h1_ind = if is_report_class {
+        r#"<w:ind w:left="0" w:hanging="0"/>"#
+    } else {
+        r#"<w:ind w:left="560" w:hanging="560"/><w:tabs><w:tab w:val="left" w:pos="560"/></w:tabs>"#
+    };
+    let h1_spacing = if is_report_class {
+        r#"<w:spacing w:before="0" w:after="800" w:line="600" w:lineRule="atLeast"/>"#
+    } else {
+        r#"<w:spacing w:before="440" w:after="200"/>"#
+    };
+    let h2_ind = if is_report_class {
+        r#"<w:ind w:left="780" w:hanging="780"/><w:tabs><w:tab w:val="left" w:pos="780"/></w:tabs>"#
+    } else {
+        r#"<w:ind w:left="640" w:hanging="640"/><w:tabs><w:tab w:val="left" w:pos="640"/></w:tabs>"#
+    };
+    let h2_spacing = if is_report_class {
+        r#"<w:spacing w:before="440" w:after="200"/>"#
+    } else {
+        r#"<w:spacing w:before="380" w:after="160"/>"#
+    };
+    let author_hp = large_hp;
     let abstract_hp = ((f64::from(body_hp) * 0.91).round() as u32).max(18);
     let footnote_hp = ((f64::from(body_hp) * 0.83).round() as u32).max(16);
     let code_hp = body_hp.saturating_sub(2).max(16);
@@ -565,10 +609,26 @@ fn latex_faithful_styles_xml(
     <w:pPr>
       <w:keepNext/>
       <w:jc w:val="left"/>
-      <w:ind w:left="560" w:hanging="560"/>
-      <w:tabs><w:tab w:val="left" w:pos="560"/></w:tabs>
-      <w:spacing w:before="440" w:after="200"/>
+      {h1_ind}
+      {h1_spacing}
       <w:outlineLvl w:val="0"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:sz w:val="{h1_hp}"/>
+      <w:szCs w:val="{h1_hp}"/>
+    </w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="TOCHeading">
+    <w:name w:val="TOC Heading"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:jc w:val="left"/>
+      <w:ind w:left="0" w:hanging="0"/>
+      {h1_spacing}
     </w:pPr>
     <w:rPr>
       <w:b/>
@@ -585,9 +645,8 @@ fn latex_faithful_styles_xml(
     <w:pPr>
       <w:keepNext/>
       <w:jc w:val="left"/>
-      <w:ind w:left="640" w:hanging="640"/>
-      <w:tabs><w:tab w:val="left" w:pos="640"/></w:tabs>
-      <w:spacing w:before="380" w:after="160"/>
+      {h2_ind}
+      {h2_spacing}
       <w:outlineLvl w:val="1"/>
     </w:pPr>
     <w:rPr>
@@ -601,6 +660,11 @@ fn latex_faithful_styles_xml(
     <w:name w:val="heading 3"/>
     <w:basedOn w:val="Heading2"/>
     <w:pPr><w:outlineLvl w:val="2"/></w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:sz w:val="{h3_hp}"/>
+      <w:szCs w:val="{h3_hp}"/>
+    </w:rPr>
   </w:style>
 
   <w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Heading3"/><w:pPr><w:outlineLvl w:val="3"/></w:pPr></w:style>
@@ -809,6 +873,14 @@ fn abnt_styles_xml() -> String {
     <w:rPr><w:b/><w:caps/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>
   </w:style>
 
+  <w:style w:type="paragraph" w:styleId="TOCHeading">
+    <w:name w:val="TOC Heading"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:jc w:val="center"/><w:ind w:firstLine="0"/><w:spacing w:before="360" w:after="180"/></w:pPr>
+    <w:rPr><w:b/><w:caps/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>
+  </w:style>
+
   <w:style w:type="paragraph" w:styleId="Heading2">
     <w:name w:val="heading 2"/>
     <w:basedOn w:val="Normal"/>
@@ -954,6 +1026,14 @@ fn ieee_styles_xml() -> String {
     <w:next w:val="Normal"/>
     <w:qFormat/>
     <w:pPr><w:keepNext/><w:jc w:val="center"/><w:ind w:firstLine="0"/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="0"/></w:pPr>
+    <w:rPr><w:smallCaps/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="TOCHeading">
+    <w:name w:val="TOC Heading"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:jc w:val="center"/><w:ind w:firstLine="0"/><w:spacing w:before="200" w:after="80"/></w:pPr>
     <w:rPr><w:smallCaps/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>
   </w:style>
 
@@ -1122,6 +1202,19 @@ fn corporate_report_styles_xml() -> String {
       <w:jc w:val="left"/>
       <w:spacing w:before="300" w:after="120"/>
       <w:outlineLvl w:val="0"/>
+    </w:pPr>
+    <w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/><w:color w:val="1F4E79"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="TOCHeading">
+    <w:name w:val="TOC Heading"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="D9E2EC"/></w:pBdr>
+      <w:jc w:val="left"/>
+      <w:spacing w:before="300" w:after="120"/>
     </w:pPr>
     <w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/><w:color w:val="1F4E79"/></w:rPr>
   </w:style>

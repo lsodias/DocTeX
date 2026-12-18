@@ -318,6 +318,8 @@ pub enum Block {
         booktabs: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         long_table: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        full_width: bool,
         rows: Vec<TableRow>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<SourceSpan>,

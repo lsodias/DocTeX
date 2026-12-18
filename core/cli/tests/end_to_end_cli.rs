@@ -652,7 +652,10 @@ Conforme o Capítulo~\ref{ch:visao} e a Tabela~\ref{tab:metricas}.
     assert!(doc_xml.contains(r#"TOC \o &quot;1-3&quot; \h \z \u"#));
     assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Figure&quot;"#));
     assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Table&quot;"#));
-    assert!(doc_xml.contains(r#"<w:br w:type="page"/>"#));
+    assert!(doc_xml.contains(r#"<w:type w:val="nextPage"/>"#));
+    assert!(doc_xml.contains("<w:titlePg/>"));
+    assert!(doc_xml.contains(r#"<w:pStyle w:val="TOCHeading"/>"#));
+    assert!(doc_xml.contains(r"SEQ Table \* ARABIC \s 1"));
     assert!(doc_xml.contains("Chapter "));
     assert!(doc_xml.contains("Visão Geral"));
     assert!(doc_xml.contains("Resultados"));
@@ -758,10 +761,60 @@ fn cli_compile_corporate_report_fixture_with_xcolor_longtable_and_profile() {
     // Estrutura de relatório (TOC, LOT, capítulos localizados e fancyhdr)
     assert!(doc_xml.contains(r#"TOC \o &quot;1-3&quot; \h \z \u"#));
     assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Table&quot;"#));
+    assert!(doc_xml.contains(r#"<w:pStyle w:val="TOCHeading"/>"#));
+    assert!(doc_xml.contains(r"SEQ Equation \* ARABIC \s 1"));
+    assert!(doc_xml.contains(r"SEQ Table \* ARABIC \s 1"));
     assert!(header_xml.contains("Relatório Técnico Corporativo"));
     assert!(header_xml.contains("STYLEREF 1"));
     assert!(footer_xml.contains("Uso Interno"));
     assert!(footer_xml.contains(" PAGE "));
+
+    // Valida também o modo padrão 1:1 fiel ao LaTeX (sem --profile) na fixture 05
+    let out_faithful = tmp_dir.join("corporate-faithful.docx");
+    let faithful_out = Command::new(cli_bin())
+        .arg("compile")
+        .arg(fixture_corporate_report())
+        .arg("-o")
+        .arg(&out_faithful)
+        .output()
+        .unwrap();
+    assert!(
+        faithful_out.status.success(),
+        "tex2docx compile (modo fiel 1:1) falhou na fixture 05!\nstderr: {}",
+        String::from_utf8_lossy(&faithful_out.stderr)
+    );
+    let mut f_archive = ZipArchive::new(File::open(&out_faithful).unwrap()).unwrap();
+    let mut f_doc_xml = String::new();
+    let mut f_styles_xml = String::new();
+    for i in 0..f_archive.len() {
+        let mut entry = f_archive.by_index(i).unwrap();
+        let name = entry.name().unwrap().into_owned();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        if name.ends_with(".xml") || name.ends_with(".rels") {
+            assert_xml_valid(&name, &buf);
+        }
+        match name.as_str() {
+            "word/document.xml" => f_doc_xml = String::from_utf8(buf).unwrap(),
+            "word/styles.xml" => f_styles_xml = String::from_utf8(buf).unwrap(),
+            _ => {}
+        }
+    }
+    assert!(
+        f_styles_xml.contains("CMU Serif") || f_styles_xml.contains("Times New Roman"),
+        "modo fiel 1:1 deve usar fonte serifada do LaTeX"
+    );
+    assert!(f_doc_xml.contains(r#"<w:vAlign w:val="center"/>"#));
+    assert!(f_doc_xml.contains(r#"<w:pgNumType w:start="1"/>"#));
+    assert!(f_doc_xml.contains("<w:titlePg/>"));
+    assert!(
+        f_doc_xml.contains(r#"<w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="autofit"/>"#),
+        "longtable em modo fiel 1:1 deve usar autofit centralizado"
+    );
+    assert!(
+        f_doc_xml.contains(r#"<w:tblLayout w:type="fixed"/>"#),
+        "tabularx em modo fiel 1:1 deve usar largura total com colunas proporcionais"
+    );
 
     let report: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&report_json).unwrap()).unwrap();

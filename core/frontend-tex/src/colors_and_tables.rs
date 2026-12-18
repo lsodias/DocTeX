@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 pub const MARKER_LONG_TABLE: &str = "TEX2DOCXMARKERLONGTABLE";
+pub const MARKER_FULL_WIDTH_TABLE: &str = "TEX2DOCXMARKERFULLWIDTHTABLE";
 pub const PREFIX_ROW_COLOR: &str = "TEX2DOCXROWCOLOR_";
 pub const PREFIX_CELL_COLOR: &str = "TEX2DOCXCELLCOLOR_";
 
@@ -176,12 +177,81 @@ impl ColorPalette {
 pub fn rewrite_tables_and_colors_for_pandoc(input: &str, palette: &ColorPalette) -> String {
     let body_start = find_begin_document_end(input).unwrap_or(0);
     let mut body = normalize_longtable_environments(&input[body_start..]);
+    body = mark_full_width_tables(&body);
     body = rewrite_color_commands_in_body(&body, palette);
 
     let mut out = String::with_capacity(body_start + body.len() + 32);
     out.push_str(&input[..body_start]);
     out.push_str(&body);
     out
+}
+
+/// Injeta `MARKER_FULL_WIDTH_TABLE` antes de ambientes `table` (ou `tabularx`/`tabular*` soltos)
+/// que utilizam `tabularx` ou `tabular*`, preservando a largura total (`\textwidth`) no DOCX
+/// enquanto tabelas `tabular`/`longtable` comuns continuam com auto-fit centralizado fiel ao LaTeX.
+fn mark_full_width_tables(body: &str) -> String {
+    let mut out = String::with_capacity(body.len() + 64);
+    let mut rest = body;
+
+    loop {
+        let next_table = find_command_outside_comments(rest, "\\begin{table}");
+        let next_tabularx = find_command_outside_comments(rest, "\\begin{tabularx}");
+        let next_tabular_star = find_command_outside_comments(rest, "\\begin{tabular*}");
+
+        let next_direct = match (next_tabularx, next_tabular_star) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+
+        let Some(pos) = (match (next_table, next_direct) {
+            (Some(t), Some(d)) => Some(t.min(d)),
+            (a, b) => a.or(b),
+        }) else {
+            out.push_str(rest);
+            return out;
+        };
+
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos..];
+
+        if next_table == Some(pos) {
+            if let Some(rel_end) = after.find("\\end{table}") {
+                let end_idx = rel_end + "\\end{table}".len();
+                let block = &after[..end_idx];
+                let has_full_width = find_command_outside_comments(block, "\\begin{tabularx}")
+                    .is_some()
+                    || find_command_outside_comments(block, "\\begin{tabular*}").is_some();
+                if has_full_width {
+                    out.push_str("\n\n");
+                    out.push_str(MARKER_FULL_WIDTH_TABLE);
+                    out.push_str("\n\n");
+                }
+                out.push_str(block);
+                rest = &after[end_idx..];
+                continue;
+            }
+            out.push_str(after);
+            return out;
+        }
+
+        // `tabularx` ou `tabular*` fora de `\begin{table}`
+        let end_cmd = if after.starts_with("\\begin{tabularx}") {
+            "\\end{tabularx}"
+        } else {
+            "\\end{tabular*}"
+        };
+        out.push_str("\n\n");
+        out.push_str(MARKER_FULL_WIDTH_TABLE);
+        out.push_str("\n\n");
+        if let Some(rel_end) = after.find(end_cmd) {
+            let end_idx = rel_end + end_cmd.len();
+            out.push_str(&after[..end_idx]);
+            rest = &after[end_idx..];
+        } else {
+            out.push_str(after);
+            return out;
+        }
+    }
 }
 
 fn normalize_longtable_environments(body: &str) -> String {

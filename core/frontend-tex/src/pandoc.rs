@@ -1,7 +1,7 @@
 //! Adapter de Pandoc JSON AST (`pandoc -f latex -t json`) para a IR Canônica (`tex2docx-ir`).
 
 use crate::colors_and_tables::{
-    ColorPalette, MARKER_LONG_TABLE, PREFIX_CELL_COLOR, PREFIX_ROW_COLOR,
+    ColorPalette, MARKER_FULL_WIDTH_TABLE, MARKER_LONG_TABLE, PREFIX_CELL_COLOR, PREFIX_ROW_COLOR,
 };
 use crate::report_directives::{MARKER_LOF, MARKER_LOT, MARKER_PAGE_BREAK, MARKER_TOC};
 use serde_json::Value;
@@ -141,6 +141,7 @@ pub fn pandoc_ast_to_ir_with_colors(
         colors,
         current_color: None,
         next_table_is_long: false,
+        next_table_is_full_width: false,
         diagnostics: Vec::new(),
     };
 
@@ -170,6 +171,7 @@ struct ConvertContext<'a> {
     colors: &'a ColorPalette,
     current_color: Option<String>,
     next_table_is_long: bool,
+    next_table_is_full_width: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -373,6 +375,10 @@ fn convert_single_block(block: &Value, out: &mut Vec<Block>, ctx: &mut ConvertCo
             };
             if is_single_str_marker(inlines_arr, MARKER_LONG_TABLE) {
                 ctx.next_table_is_long = true;
+                return;
+            }
+            if is_single_str_marker(inlines_arr, MARKER_FULL_WIDTH_TABLE) {
+                ctx.next_table_is_full_width = true;
                 return;
             }
             if let Some(directive_block) = try_parse_report_directive_marker(inlines_arr) {
@@ -884,12 +890,14 @@ fn convert_table(c: Option<&Value>, ctx: &mut ConvertContext<'_>) -> Option<Bloc
     }
 
     let long_table = std::mem::take(&mut ctx.next_table_is_long);
+    let full_width = std::mem::take(&mut ctx.next_table_is_full_width);
 
     Some(Block::Table {
         label: (!id.is_empty()).then_some(id),
         caption,
         booktabs: ctx.uses_booktabs,
         long_table,
+        full_width,
         rows,
         span: None,
     })

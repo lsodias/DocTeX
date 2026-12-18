@@ -20,6 +20,15 @@ pub struct MediaAsset {
     pub bytes: Vec<u8>,
 }
 
+/// Parte extra de cabeçalho ou rodapé (`word/header1.xml`, `word/footer_plain.xml`, etc.).
+#[derive(Debug, Clone)]
+pub struct ExtraHfPart {
+    pub rel_id: String,
+    /// Caminho relativo dentro de `word/` (ex.: `header1.xml`, `footer_empty.xml`).
+    pub target_in_word: String,
+    pub is_header: bool,
+}
+
 pub fn xml_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 8);
     for ch in input.chars() {
@@ -36,15 +45,34 @@ pub fn xml_escape(input: &str) -> String {
 }
 
 pub fn content_types_xml() -> String {
-    content_types_xml_with_header(false)
+    content_types_xml_with_parts(&[])
 }
 
 pub fn content_types_xml_with_header(include_header: bool) -> String {
-    let header_override = if include_header {
-        "\n  <Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>"
+    if include_header {
+        content_types_xml_with_parts(&[ExtraHfPart {
+            rel_id: String::new(),
+            target_in_word: "header1.xml".to_string(),
+            is_header: true,
+        }])
     } else {
-        ""
-    };
+        content_types_xml_with_parts(&[])
+    }
+}
+
+pub fn content_types_xml_with_parts(extra_hf_parts: &[ExtraHfPart]) -> String {
+    let mut extra_overrides = String::new();
+    for part in extra_hf_parts {
+        let ct = if part.is_header {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
+        } else {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"
+        };
+        extra_overrides.push_str(&format!(
+            "\n  <Override PartName=\"/word/{}\" ContentType=\"{ct}\"/>",
+            xml_escape(&part.target_in_word)
+        ));
+    }
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="{CONTENT_TYPES_NS}">
@@ -58,7 +86,7 @@ pub fn content_types_xml_with_header(include_header: bool) -> String {
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
   <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
   <Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>
-  <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>{header_override}
+  <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>{extra_overrides}
   <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
   <Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/>
 </Types>
@@ -77,13 +105,29 @@ pub fn root_rels_xml() -> String {
 }
 
 pub fn document_rels_xml(hyperlinks: &[(String, String)], media: &[MediaAsset]) -> String {
-    document_rels_xml_with_header(hyperlinks, media, None)
+    document_rels_xml_with_parts(hyperlinks, media, &[])
 }
 
 pub fn document_rels_xml_with_header(
     hyperlinks: &[(String, String)],
     media: &[MediaAsset],
     header_rel_id: Option<&str>,
+) -> String {
+    let extra: Vec<ExtraHfPart> = header_rel_id
+        .map(|rid| ExtraHfPart {
+            rel_id: rid.to_string(),
+            target_in_word: "header1.xml".to_string(),
+            is_header: true,
+        })
+        .into_iter()
+        .collect();
+    document_rels_xml_with_parts(hyperlinks, media, &extra)
+}
+
+pub fn document_rels_xml_with_parts(
+    hyperlinks: &[(String, String)],
+    media: &[MediaAsset],
+    extra_hf_parts: &[ExtraHfPart],
 ) -> String {
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -97,11 +141,17 @@ pub fn document_rels_xml_with_header(
 "#
     );
 
-    if let Some(rid) = header_rel_id {
+    for part in extra_hf_parts {
+        let rel_type = if part.is_header {
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+        } else {
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
+        };
         xml.push_str(&format!(
-            r#"  <Relationship Id="{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
+            r#"  <Relationship Id="{}" Type="{rel_type}" Target="{}"/>
 "#,
-            xml_escape(rid)
+            xml_escape(&part.rel_id),
+            xml_escape(&part.target_in_word)
         ));
     }
 
@@ -127,13 +177,19 @@ pub fn document_rels_xml_with_header(
     xml
 }
 
+/// Configurações OOXML (`word/settings.xml`).
+/// Não inclui `<w:updateFields w:val="true"/>` para evitar o alerta de segurança
+/// do Microsoft Word ao abrir ("Este documento contém campos que podem fazer
+/// referência a outros arquivos"); os valores de `SEQ`, `REF` e prévias de `TOC`
+/// já são pré-calculados pelo DocTeX e podem ser atualizados manualmente (`F9`).
 pub fn settings_xml(math_font: &str) -> String {
     let mf = xml_escape(math_font);
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="{WORD_NS}" xmlns:m="{OMML_NS}">
-  <w:updateFields w:val="true"/>
   <w:defaultTabStop w:val="720"/>
+  <w:autoHyphenation/>
+  <w:hyphenationZone w:val="180"/>
   <m:mathPr>
     <m:mathFont m:val="{mf}"/>
     <m:brkBin m:val="before"/>
@@ -318,6 +374,22 @@ pub fn styles_xml() -> String {
       <w:jc w:val="left"/>
       <w:spacing w:before="280" w:after="100"/>
       <w:outlineLvl w:val="0"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:sz w:val="28"/>
+      <w:szCs w:val="28"/>
+    </w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="TOCHeading">
+    <w:name w:val="TOC Heading"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:jc w:val="left"/>
+      <w:spacing w:before="280" w:after="100"/>
     </w:pPr>
     <w:rPr>
       <w:b/>
@@ -536,6 +608,17 @@ pub fn footer_page_number_xml(font_name: &str, font_size_hp: u32) -> String {
     <w:r><w:rPr><w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:cs="{f}"/><w:sz w:val="{font_size_hp}"/><w:szCs w:val="{font_size_hp}"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>
   </w:p>
 </w:ftr>
+"#
+    )
+}
+
+/// Cabeçalho vazio (`word/header_empty.xml`) para páginas iniciais de capítulo/capa (`plain`/`empty`).
+pub fn header_empty_xml() -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="{WORD_NS}">
+  <w:p/>
+</w:hdr>
 "#
     )
 }

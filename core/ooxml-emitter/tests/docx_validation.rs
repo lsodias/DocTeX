@@ -147,6 +147,7 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
             caption: Some(vec![Inline::plain("Tabela de teste")]),
             booktabs: true,
             long_table: false,
+            full_width: false,
             rows: vec![
                 TableRow {
                     is_header: true,
@@ -338,6 +339,7 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
             caption: Some(vec![Inline::plain("Indicadores principais")]),
             booktabs: true,
             long_table: true,
+            full_width: false,
             rows: vec![TableRow {
                 is_header: true,
                 shading_hex: Some("E9EFF7".to_string()),
@@ -377,6 +379,7 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
     let mut footer_xml = String::new();
     let mut rels_xml = String::new();
     let mut content_types = String::new();
+    let mut settings_xml = String::new();
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
@@ -390,20 +393,44 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
             "word/footer1.xml" => footer_xml = String::from_utf8(buf).unwrap(),
             "word/_rels/document.xml.rels" => rels_xml = String::from_utf8(buf).unwrap(),
             "[Content_Types].xml" => content_types = String::from_utf8(buf).unwrap(),
+            "word/settings.xml" => settings_xml = String::from_utf8(buf).unwrap(),
             _ => {}
         }
     }
 
+    assert!(
+        !settings_xml.contains("updateFields"),
+        "word/settings.xml não deve incluir w:updateFields para evitar alerta ao abrir no Word"
+    );
+    assert!(
+        settings_xml.contains("<w:autoHyphenation/>"),
+        "word/settings.xml deve habilitar hifenização automática fiel ao LaTeX"
+    );
+    assert!(
+        settings_xml.contains(r#"<w:hyphenationZone w:val="180"/>"#),
+        "word/settings.xml deve definir zona de hifenização compatível com o LaTeX"
+    );
+    assert!(
+        !doc_xml.contains("w:dirty"),
+        "campos não devem ser marcados com w:dirty para evitar alerta ao abrir no Word"
+    );
+
     assert!(!header_xml.is_empty(), "word/header1.xml deve ser emitido");
     assert!(content_types.contains("/word/header1.xml"));
+    assert!(content_types.contains("/word/header_empty.xml"));
+    assert!(content_types.contains("/word/footer_plain.xml"));
     assert!(rels_xml.contains(r#"Target="header1.xml""#));
     assert!(doc_xml.contains("<w:headerReference w:type=\"default\""));
-    assert!(doc_xml.contains(r#"<w:br w:type="page"/>"#));
-    assert!(doc_xml.contains("<w:pageBreakBefore/>"));
+    assert!(doc_xml.contains("<w:headerReference w:type=\"first\""));
+    assert!(doc_xml.contains("<w:footerReference w:type=\"first\""));
+    assert!(doc_xml.contains("<w:titlePg/>"));
+    assert!(doc_xml.contains(r#"<w:type w:val="nextPage"/>"#));
+    assert!(doc_xml.contains(r#"<w:pgNumType w:start="1"/>"#));
+    assert!(doc_xml.contains(r#"<w:vAlign w:val="center"/>"#));
     assert!(doc_xml.contains(r#"TOC \o &quot;1-3&quot; \h \z \u"#));
     assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Figure&quot;"#));
     assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Table&quot;"#));
-    assert!(doc_xml.contains(r#"<w:outlineLvl w:val="9"/>"#));
+    assert!(doc_xml.contains(r#"<w:pStyle w:val="TOCHeading"/>"#));
     assert!(doc_xml.contains("Capítulo "));
     assert!(doc_xml.contains("Indicadores principais"));
 

@@ -214,6 +214,7 @@
             "caption": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
             "booktabs": { "type": "boolean", "default": false },
             "long_table": { "type": "boolean", "default": false },
+            "full_width": { "type": "boolean", "default": false },
             "rows": {
               "type": "array",
               "items": {

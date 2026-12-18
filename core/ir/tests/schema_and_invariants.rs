@@ -194,6 +194,7 @@ fn build_full_sample_document() -> Document {
             caption: Some(vec![Inline::plain("Tabela com células mescladas")]),
             booktabs: true,
             long_table: true,
+            full_width: false,
             rows: vec![
                 TableRow {
                     is_header: true,
@@ -378,6 +379,7 @@ fn schema_and_validator_reject_invalid_documents() {
         caption: None,
         booktabs: false,
         long_table: false,
+        full_width: false,
         rows: vec![TableRow {
             is_header: false,
             shading_hex: None,
