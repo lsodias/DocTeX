@@ -16,7 +16,7 @@ Painel vivo de cobertura das **38 unidades modulares** (4 módulos de núcleo tr
 | **C1** | Léxico, Pré-processamento, Inclusões e Estado TeX | 🟡 | `core/frontend-tex/src/{preprocess,macros,report_directives,colors_and_tables}.rs` | Expandir condicionais `\if...`, `\def` e `sourcepos` por arquivo |
 | **C2** | Máquina de Modos TeX e Primitivas de Caixa | 🟡 | `core/frontend-tex/src/frontend.rs` (`trait TexFrontend`), `core/math-omml/` | Evoluir digestor nativo plugável e caixas (`\parbox`, `\mbox`, `\phantom`) |
 | **C3** | Registro de Contadores, Âncoras e Resolução Multi-passagem | 🟢 | `core/tex-runner/src/{runner,aux_parser,bbl_parser,layout_probe}.rs` | Estender leitura para `.ind`, `.gls`, `.loa`, `.thm`, `.out`; Issue #10 (TinyTeX) |
-| **C4** | Empacotador OOXML/OPC, Estilos e `WriterState` | 🟢 | `core/ooxml-emitter/src/{emitter,parts,template,validator,document_xml}.rs` | Validador OPC nativo (#9) e hardening `--template` (#12) concluídos; falta Issue #13 (`validate`/`--json`) |
+| **C4** | Empacotador OOXML/OPC, Estilos e `WriterState` | 🟢 | `core/ooxml-emitter/src/{emitter,parts,template,validator,document_xml}.rs` | Validador OPC nativo (#9), hardening `--template` (#12) e `validate`/`--json`/v2 (#13) concluídos |
 
 ---
 
