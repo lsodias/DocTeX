@@ -52,6 +52,12 @@ jobs:
         shell: bash
         run: rustup default stable
 
+      - name: Restaurar cache Rust (CLI)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+          key: release-cli-${{ matrix.target }}
+
       - name: Compilar binário universal no macOS (arm64 + x86_64)
         if: matrix.target == 'macos-universal'
         shell: bash
@@ -128,6 +134,12 @@ jobs:
           fi
           cargo install tauri-cli --version "^2" --locked
 
+      - name: Restaurar cache Rust (Desktop)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          key: release-desktop-${{ matrix.platform }}
+
       - name: Instalar dependências WebKit2GTK/GTK3/AppImage no Linux
         if: runner.os == 'Linux'
         shell: bash
@@ -148,6 +160,13 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          # O Tauri CLI tenta importar certificado PKCS#12 sempre que APPLE_CERTIFICATE existir no ambiente,
+          # mesmo quando a variável está vazia. Removemos variáveis vazias para permitir .dmg sem assinatura.
+          for var in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!var:-}" ]]; then
+              unset "$var"
+            fi
+          done
           if [[ "${{ matrix.platform }}" == "macos-universal" ]]; then
             cargo tauri build --target universal-apple-darwin --bundles "${{ matrix.bundles }}" -- --locked
           else
