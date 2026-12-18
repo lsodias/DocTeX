@@ -58,6 +58,7 @@ de esquema, parsers de AUX/BBL/LOG, pré-processador, extrator gráfico e CLI
 - [Arquitetura do Sistema](docs/ARCHITECTURE.md) — Pipeline híbrido, IR Canônica, Emissor OOXML e estratégia multiplataforma.
 - [Roadmap por Fases](docs/ROADMAP.md) — Plano incremental (Fase 1: MVP, Fase 2: Fidelidade Editorial & Relatórios, Fase 3: Qualidade & Desktop).
 - [ADR 0001 — Arquitetura Base](docs/adr/0001-core-architecture.md) — Justificativa da stack recomendada (Rust + Tauri v2) e alternativas avaliadas.
+- [ADR 0002 — Sugestões Incorporáveis do WordCraft e Parâmetros](docs/adr/0002-wordcraft-integration-and-parameters.md) — Análise do `storytold/wordcraft`, frentes incorporáveis (validador OPC nativo, `wordcraft-cli` opcional) e matriz calibrada de parâmetros.
 - [Análise Crítica de Referência](analise-critica/Conversa%CC%83o%20de%20LaTeX%20para%20DOCX.pdf) — Estudo técnico de viabilidade que fundamenta este projeto.
 
 ## Organização do Diretório
