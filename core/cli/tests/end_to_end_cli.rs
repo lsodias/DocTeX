@@ -25,6 +25,11 @@ fn fixture_advanced() -> PathBuf {
         .join("../../tests/fixtures/04-advanced-templates/main.tex")
 }
 
+fn fixture_corporate_report() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/05-corporate-report/main.tex")
+}
+
 fn assert_xml_valid(name: &str, bytes: &[u8]) {
     let mut child = Command::new("xmllint")
         .args(["--noout", "-"])
@@ -651,6 +656,112 @@ Conforme o Capítulo~\ref{ch:visao} e a Tabela~\ref{tab:metricas}.
     assert!(doc_xml.contains("Chapter "));
     assert!(doc_xml.contains("Visão Geral"));
     assert!(doc_xml.contains("Resultados"));
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_json).unwrap()).unwrap();
+    assert!(
+        !report
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["severity"] == "error"),
+        "não deveria haver erros no relatório: {report}"
+    );
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn cli_compile_corporate_report_fixture_with_xcolor_longtable_and_profile() {
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "tex2docx-cli-corp-fixture-e2e-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+
+    let out_docx = tmp_dir.join("corporate.docx");
+    let report_json = tmp_dir.join("corporate-report.json");
+
+    let output = Command::new(cli_bin())
+        .arg("compile")
+        .arg(fixture_corporate_report())
+        .arg("--profile")
+        .arg("corporate")
+        .arg("-o")
+        .arg(&out_docx)
+        .arg("--report")
+        .arg(&report_json)
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "tex2docx compile falhou na fixture 05-corporate-report!\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let mut archive = ZipArchive::new(File::open(&out_docx).unwrap()).unwrap();
+    let mut doc_xml = String::new();
+    let mut styles_xml = String::new();
+    let mut header_xml = String::new();
+    let mut footer_xml = String::new();
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry
+            .name()
+            .expect("nome inválido no pacote DOCX")
+            .into_owned();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        if name.ends_with(".xml") || name.ends_with(".rels") {
+            assert_xml_valid(&name, &buf);
+        }
+        match name.as_str() {
+            "word/document.xml" => doc_xml = String::from_utf8(buf).unwrap(),
+            "word/styles.xml" => styles_xml = String::from_utf8(buf).unwrap(),
+            "word/header1.xml" => header_xml = String::from_utf8(buf).unwrap(),
+            "word/footer1.xml" => footer_xml = String::from_utf8(buf).unwrap(),
+            _ => {}
+        }
+    }
+
+    // Perfil CorporateReport (Calibri + azul institucional #1F4E79)
+    assert!(styles_xml.contains(r#"w:ascii="Calibri""#));
+    assert!(styles_xml.contains(r#"w:color w:val="1F4E79""#));
+
+    // Cores xcolor (\textcolor) e sombreamento colortbl (\rowcolor / \cellcolor)
+    assert!(doc_xml.contains(r#"<w:color w:val="1F4E79"/>"#));
+    assert!(doc_xml.contains(r#"<w:color w:val="B02A37"/>"#));
+    assert!(doc_xml.contains(r#"<w:shd w:val="clear" w:color="auto" w:fill="D7DFE7"/>"#));
+    assert!(doc_xml.contains(r#"<w:shd w:val="clear" w:color="auto" w:fill="FFFCBF"/>"#));
+
+    // longtable com cabeçalho repetido, proteção contra quebra de linha e sem duplicação de cabeçalho
+    assert!(doc_xml.contains("<w:tblHeader/>"));
+    assert!(doc_xml.contains("<w:cantSplit/>"));
+    assert_eq!(
+        doc_xml.matches("Disponibilidade SLA").count(),
+        1,
+        "linha de dados da longtable deve aparecer uma única vez"
+    );
+    assert_eq!(
+        doc_xml.matches("Indicador</w:t>").count(),
+        1,
+        "cabeçalho entre \\endfirsthead e \\endhead não deve ser duplicado no corpo"
+    );
+
+    // tabularx preservado integralmente
+    assert!(doc_xml.contains("Validação XML/OPC nativa multiplataforma"));
+
+    // Estrutura de relatório (TOC, LOT, capítulos localizados e fancyhdr)
+    assert!(doc_xml.contains(r#"TOC \o &quot;1-3&quot; \h \z \u"#));
+    assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Table&quot;"#));
+    assert!(header_xml.contains("Relatório Técnico Corporativo"));
+    assert!(header_xml.contains("STYLEREF 1"));
+    assert!(footer_xml.contains("Uso Interno"));
+    assert!(footer_xml.contains(" PAGE "));
 
     let report: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&report_json).unwrap()).unwrap();

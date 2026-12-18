@@ -213,6 +213,7 @@
             "label": { "type": "string" },
             "caption": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
             "booktabs": { "type": "boolean", "default": false },
+            "long_table": { "type": "boolean", "default": false },
             "rows": {
               "type": "array",
               "items": {
@@ -220,6 +221,7 @@
                 "required": ["cells"],
                 "properties": {
                   "is_header": { "type": "boolean", "default": false },
+                  "shading_hex": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" },
                   "cells": {
                     "type": "array",
                     "items": {
@@ -229,6 +231,7 @@
                         "colspan": { "type": "integer", "minimum": 1, "default": 1 },
                         "rowspan": { "type": "integer", "minimum": 1, "default": 1 },
                         "align": { "type": "string", "enum": ["left", "center", "right"], "default": "left" },
+                        "shading_hex": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" },
                         "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } }
                       }
                     }
@@ -316,7 +319,8 @@
             "marks": {
               "type": "array",
               "items": { "type": "string", "enum": ["bold", "italic", "underline", "code", "superscript", "subscript", "smallcaps"] }
-            }
+            },
+            "color": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" }
           }
         },
         {

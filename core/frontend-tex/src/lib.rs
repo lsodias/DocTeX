@@ -1,5 +1,6 @@
 //! `tex2docx-frontend-tex` — Frontend TeX plugável produzindo IR Canônica enriquecida com `.aux`/`.bbl`.
 
+pub mod colors_and_tables;
 pub mod frontend;
 pub mod macros;
 pub mod pandoc;
@@ -7,6 +8,7 @@ pub mod pipeline;
 pub mod preprocess;
 pub mod report_directives;
 
+pub use colors_and_tables::{ColorPalette, rewrite_tables_and_colors_for_pandoc};
 pub use frontend::{FrontendInput, PandocFrontend, TexFrontend};
 pub use macros::{MacroExpansionResult, expand_custom_macros};
 pub use pandoc::find_pandoc;

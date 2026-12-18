@@ -129,6 +129,7 @@ fn build_full_sample_document() -> Document {
                 Inline::Text {
                     text: "Veja a Equação ".to_string(),
                     marks: vec![TextMark::Bold],
+                    color: Some("1F4E79".to_string()),
                 },
                 Inline::CrossRef {
                     target_label: "eq:gauss".to_string(),
@@ -146,6 +147,7 @@ fn build_full_sample_document() -> Document {
                     content: vec![Inline::Text {
                         text: "documentação".to_string(),
                         marks: vec![TextMark::Italic, TextMark::Underline],
+                        color: None,
                     }],
                 },
                 Inline::Footnote {
@@ -191,13 +193,16 @@ fn build_full_sample_document() -> Document {
             label: Some("tab:resumo".to_string()),
             caption: Some(vec![Inline::plain("Tabela com células mescladas")]),
             booktabs: true,
+            long_table: true,
             rows: vec![
                 TableRow {
                     is_header: true,
+                    shading_hex: Some("E9EFF7".to_string()),
                     cells: vec![TableCell {
                         colspan: 2,
                         rowspan: 1,
                         align: TextAlign::Center,
+                        shading_hex: None,
                         blocks: vec![Block::Paragraph {
                             style: None,
                             content: vec![Inline::plain("Cabeçalho Mesclado")],
@@ -207,11 +212,13 @@ fn build_full_sample_document() -> Document {
                 },
                 TableRow {
                     is_header: false,
+                    shading_hex: None,
                     cells: vec![
                         TableCell {
                             colspan: 1,
                             rowspan: 1,
                             align: TextAlign::Left,
+                            shading_hex: Some("FFF2CC".to_string()),
                             blocks: vec![Block::Paragraph {
                                 style: None,
                                 content: vec![Inline::plain("OMML")],
@@ -222,6 +229,7 @@ fn build_full_sample_document() -> Document {
                             colspan: 1,
                             rowspan: 1,
                             align: TextAlign::Right,
+                            shading_hex: None,
                             blocks: vec![Block::Paragraph {
                                 style: None,
                                 content: vec![Inline::plain("OK")],
@@ -369,12 +377,15 @@ fn schema_and_validator_reject_invalid_documents() {
         label: None,
         caption: None,
         booktabs: false,
+        long_table: false,
         rows: vec![TableRow {
             is_header: false,
+            shading_hex: None,
             cells: vec![TableCell {
                 colspan: 0,
                 rowspan: 1,
                 align: TextAlign::Left,
+                shading_hex: None,
                 blocks: vec![],
             }],
         }],
@@ -382,6 +393,20 @@ fn schema_and_validator_reject_invalid_documents() {
     });
     assert!(validate_document(&bad_table).is_err());
     assert!(!validator.is_valid(&serde_json::to_value(&bad_table).unwrap()));
+
+    // 5b. Cor hexadecimal inválida em Inline::Text
+    let mut bad_color = Document::new();
+    bad_color.blocks.push(Block::Paragraph {
+        style: None,
+        content: vec![Inline::Text {
+            text: "Erro".to_string(),
+            marks: vec![],
+            color: Some("#1F4E79".to_string()), // '#' não permitido; apenas 6 dígitos hex
+        }],
+        span: None,
+    });
+    assert!(validate_document(&bad_color).is_err());
+    assert!(!validator.is_valid(&serde_json::to_value(&bad_color).unwrap()));
 
     // 6. Figure com width_fraction fora de 0.05..=1.0 e fallback_png_path vazio
     let mut bad_fig = Document::new();

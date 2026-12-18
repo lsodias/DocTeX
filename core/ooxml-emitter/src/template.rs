@@ -108,6 +108,7 @@ pub enum StyleProfile {
     DefaultAcademic,
     Abnt,
     Ieee,
+    CorporateReport,
 }
 
 impl StyleProfile {
@@ -116,6 +117,7 @@ impl StyleProfile {
             "default" | "academic" | "default-academic" => Some(Self::DefaultAcademic),
             "abnt" => Some(Self::Abnt),
             "ieee" => Some(Self::Ieee),
+            "corporate" | "corporate-report" | "relatorio" => Some(Self::CorporateReport),
             _ => None,
         }
     }
@@ -125,6 +127,7 @@ impl StyleProfile {
             Self::DefaultAcademic => "default-academic.docx",
             Self::Abnt => "abnt.docx",
             Self::Ieee => "ieee.docx",
+            Self::CorporateReport => "corporate-report.docx",
         }
     }
 }
@@ -272,6 +275,18 @@ impl ResolvedTemplate {
                     latex_faithful: false,
                 }
             }
+            StyleProfile::CorporateReport => Self {
+                styles_xml: corporate_report_styles_xml(),
+                sect_pr_xml: corporate_report_sect_pr_xml(),
+                full_width_header_sect_pr_xml: None,
+                content_width_twips: 9072,
+                parindent_twips: 0,
+                body_font: "Calibri".to_string(),
+                mono_font: "Courier New".to_string(),
+                math_font: "Cambria Math".to_string(),
+                body_font_size_hp: 22,
+                latex_faithful: false,
+            },
         }
     }
 
@@ -999,6 +1014,187 @@ fn ieee_styles_xml() -> String {
   <w:style w:type="character" w:styleId="Hyperlink">
     <w:name w:val="Hyperlink"/>
     <w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr>
+  </w:style>
+</w:styles>
+"#
+    )
+}
+
+fn corporate_report_sect_pr_xml() -> String {
+    // A4 (11906 x 16838 twips), margens executivas 2,5cm esq/dir (1417) e 2,2cm topo/base (1247)
+    r#"  <w:sectPr>
+    <w:footerReference w:type="default" r:id="rId5"/>
+    <w:pgSz w:w="11906" w:h="16838"/>
+    <w:pgMar w:top="1247" w:right="1417" w:bottom="1247" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>
+  </w:sectPr>
+"#
+    .to_string()
+}
+
+/// Perfil editorial executivo para relatórios corporativos e técnicos (`corporate-report.docx`).
+fn corporate_report_styles_xml() -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="{WORD_NS}">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>
+        <w:sz w:val="22"/>
+        <w:szCs w:val="22"/>
+        <w:color w:val="222222"/>
+        <w:lang w:val="pt-BR"/>
+      </w:rPr>
+    </w:rPrDefault>
+    <w:pPrDefault>
+      <w:pPr>
+        <w:spacing w:after="140" w:line="276" w:lineRule="auto"/>
+      </w:pPr>
+    </w:pPrDefault>
+  </w:docDefaults>
+
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:jc w:val="left"/><w:ind w:firstLine="0"/></w:pPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Title">
+    <w:name w:val="Title"/>
+    <w:basedOn w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:pBdr><w:bottom w:val="single" w:sz="12" w:space="8" w:color="1F4E79"/></w:pBdr>
+      <w:jc w:val="left"/>
+      <w:spacing w:before="120" w:after="160"/>
+    </w:pPr>
+    <w:rPr><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/><w:color w:val="1F4E79"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Subtitle">
+    <w:name w:val="Subtitle"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:jc w:val="left"/><w:spacing w:after="140"/></w:pPr>
+    <w:rPr><w:i/><w:sz w:val="24"/><w:color w:val="595959"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Author">
+    <w:name w:val="Author"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:jc w:val="left"/><w:spacing w:after="60"/></w:pPr>
+    <w:rPr><w:b/><w:sz w:val="22"/><w:color w:val="333333"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Date">
+    <w:name w:val="Date"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:jc w:val="left"/><w:spacing w:after="240"/></w:pPr>
+    <w:rPr><w:sz w:val="20"/><w:color w:val="666666"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="AbstractHeading">
+    <w:name w:val="Abstract Heading"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:jc w:val="left"/><w:spacing w:before="120" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:sz w:val="24"/><w:color w:val="1F4E79"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="AbstractBody">
+    <w:name w:val="Abstract Body"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="2E75B6"/></w:pBdr>
+      <w:shd w:val="clear" w:color="auto" w:fill="F4F7FA"/>
+      <w:ind w:left="240" w:right="240"/>
+      <w:spacing w:after="200"/>
+    </w:pPr>
+    <w:rPr><w:sz w:val="21"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="D9E2EC"/></w:pBdr>
+      <w:jc w:val="left"/>
+      <w:spacing w:before="300" w:after="120"/>
+      <w:outlineLvl w:val="0"/>
+    </w:pPr>
+    <w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/><w:color w:val="1F4E79"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:keepNext/><w:jc w:val="left"/><w:spacing w:before="240" w:after="100"/><w:outlineLvl w:val="1"/></w:pPr>
+    <w:rPr><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/><w:color w:val="2E75B6"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="heading 3"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:keepNext/><w:jc w:val="left"/><w:spacing w:before="180" w:after="80"/><w:outlineLvl w:val="2"/></w:pPr>
+    <w:rPr><w:b/><w:sz w:val="23"/><w:szCs w:val="23"/><w:color w:val="1F4E79"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Heading3"/><w:pPr><w:outlineLvl w:val="3"/></w:pPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading5"><w:name w:val="heading 5"/><w:basedOn w:val="Heading4"/><w:pPr><w:outlineLvl w:val="4"/></w:pPr></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading6"><w:name w:val="heading 6"/><w:basedOn w:val="Heading5"/><w:pPr><w:outlineLvl w:val="5"/></w:pPr></w:style>
+
+  <w:style w:type="paragraph" w:styleId="Caption">
+    <w:name w:val="caption"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:jc w:val="left"/><w:spacing w:before="160" w:after="80"/></w:pPr>
+    <w:rPr><w:sz w:val="20"/><w:color w:val="404040"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Quote">
+    <w:name w:val="Quote"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:pBdr><w:left w:val="single" w:sz="12" w:space="10" w:color="2E75B6"/></w:pBdr>
+      <w:shd w:val="clear" w:color="auto" w:fill="F7FAFC"/>
+      <w:ind w:left="480" w:right="240"/>
+    </w:pPr>
+    <w:rPr><w:i/><w:color w:val="334E68"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="CodeBlock">
+    <w:name w:val="Code Block"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:jc w:val="left"/><w:shd w:val="clear" w:color="auto" w:fill="F4F6F8"/><w:ind w:left="200" w:right="200"/><w:spacing w:before="80" w:after="80" w:line="240" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="19"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="Bibliography">
+    <w:name w:val="Bibliography"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:ind w:left="480" w:hanging="480"/><w:spacing w:after="100" w:line="260" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:sz w:val="20"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="FootnoteText">
+    <w:name w:val="footnote text"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr>
+    <w:rPr><w:sz w:val="18"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="character" w:styleId="FootnoteReference">
+    <w:name w:val="footnote reference"/>
+    <w:rPr><w:vertAlign w:val="superscript"/></w:rPr>
+  </w:style>
+
+  <w:style w:type="character" w:styleId="Hyperlink">
+    <w:name w:val="Hyperlink"/>
+    <w:rPr><w:color w:val="1F4E79"/><w:u w:val="single"/></w:rPr>
   </w:style>
 </w:styles>
 "#

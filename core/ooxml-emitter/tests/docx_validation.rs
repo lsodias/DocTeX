@@ -5,7 +5,9 @@ use tex2docx_ir::{
     LabelEntry, LabelKind, LayoutMetadata, Metadata, RefKind, TableCell, TableRow, TextAlign,
     TextMark, make_bookmark_id,
 };
-use tex2docx_ooxml_emitter::emit_docx_bytes;
+use tex2docx_ooxml_emitter::{
+    EmitConfig, StyleProfile, emit_docx_bytes, emit_docx_bytes_with_config,
+};
 use zip::ZipArchive;
 
 fn assert_xml_valid(name: &str, bytes: &[u8]) {
@@ -94,6 +96,7 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
                 Inline::Text {
                     text: "Veja ".to_string(),
                     marks: vec![TextMark::Bold],
+                    color: None,
                 },
                 Inline::CrossRef {
                     target_label: "eq:einstein".to_string(),
@@ -143,13 +146,16 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
             label: Some("tab:1".to_string()),
             caption: Some(vec![Inline::plain("Tabela de teste")]),
             booktabs: true,
+            long_table: false,
             rows: vec![
                 TableRow {
                     is_header: true,
+                    shading_hex: None,
                     cells: vec![TableCell {
                         colspan: 2,
                         rowspan: 1,
                         align: TextAlign::Center,
+                        shading_hex: None,
                         blocks: vec![Block::Paragraph {
                             style: None,
                             content: vec![Inline::plain("Cabeçalho")],
@@ -159,17 +165,20 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
                 },
                 TableRow {
                     is_header: false,
+                    shading_hex: None,
                     cells: vec![
                         TableCell {
                             colspan: 1,
                             rowspan: 1,
                             align: TextAlign::Left,
+                            shading_hex: None,
                             blocks: vec![], // célula vazia deve emitir <w:p/> obrigatório!
                         },
                         TableCell {
                             colspan: 1,
                             rowspan: 1,
                             align: TextAlign::Right,
+                            shading_hex: None,
                             blocks: vec![Block::Paragraph {
                                 style: None,
                                 content: vec![Inline::plain("Valor")],
@@ -328,15 +337,22 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
             label: Some("tab:kpis".to_string()),
             caption: Some(vec![Inline::plain("Indicadores principais")]),
             booktabs: true,
+            long_table: true,
             rows: vec![TableRow {
                 is_header: true,
+                shading_hex: Some("E9EFF7".to_string()),
                 cells: vec![TableCell {
                     colspan: 1,
                     rowspan: 1,
                     align: TextAlign::Left,
+                    shading_hex: Some("D2DCE4".to_string()),
                     blocks: vec![Block::Paragraph {
                         style: None,
-                        content: vec![Inline::plain("KPI")],
+                        content: vec![Inline::Text {
+                            text: "KPI".to_string(),
+                            marks: vec![TextMark::Bold],
+                            color: Some("1F4E79".to_string()),
+                        }],
                         span: None,
                     }],
                 }],
@@ -399,4 +415,32 @@ fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
     assert!(footer_xml.contains(" PAGE "));
     assert!(footer_xml.contains(" NUMPAGES "));
     assert!(footer_xml.contains(r#"<w:top w:val="single""#));
+    assert!(doc_xml.contains("<w:cantSplit/>"));
+    assert!(doc_xml.contains("<w:tblHeader/>"));
+    assert!(doc_xml.contains(r#"w:fill="D2DCE4""#));
+    assert!(doc_xml.contains(r#"<w:color w:val="1F4E79"/>"#));
+
+    // Valida também emissão com perfil CorporateReport
+    let corp = emit_docx_bytes_with_config(
+        &doc,
+        &EmitConfig {
+            profile: Some(StyleProfile::CorporateReport),
+            template_path: None,
+        },
+    )
+    .expect("emissão com perfil CorporateReport deve funcionar");
+    let mut corp_archive = ZipArchive::new(Cursor::new(corp.bytes)).expect("ZIP válido");
+    let mut styles_xml = String::new();
+    for i in 0..corp_archive.len() {
+        let mut entry = corp_archive.by_index(i).unwrap();
+        let name = entry.name().unwrap().into_owned();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        assert_xml_valid(&name, &buf);
+        if name == "word/styles.xml" {
+            styles_xml = String::from_utf8(buf).unwrap();
+        }
+    }
+    assert!(styles_xml.contains(r#"w:ascii="Calibri""#));
+    assert!(styles_xml.contains(r#"w:color w:val="1F4E79""#));
 }

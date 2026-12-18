@@ -1,0 +1,87 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{fancyhdr}
+
+\definecolor{corpblue}{HTML}{1F4E79}
+\definecolor{alertred}{HTML}{B02A37}
+\colorlet{headerbg}{corpblue!18}
+\colorlet{highlight}{yellow!25}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Relatório Técnico Corporativo — DocTeX}
+\rhead{\nouppercase{\leftmark}}
+\lfoot{Uso Interno}
+\rfoot{Página \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.2pt}
+
+\title{Relatório Executivo de Desempenho Operacional}
+\author{Equipe DocTeX}
+\date{2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\listoftables
+\newpage
+
+\chapter{Sumário Executivo}\label{ch:exec}
+Este relatório valida os recursos corporativos do compilador DocTeX, incluindo
+\textcolor{corpblue}{destaques em cor institucional}, alertas em
+\textcolor{alertred}{vermelho técnico}, tabelas longas com cabeçalho repetido
+e cabeçalhos dinâmicos via \texttt{fancyhdr}.
+
+\section{Indicadores Consolidados}\label{sec:kpis}
+A Equação~\eqref{eq:roi} define o índice de retorno operacional acompanhado na
+Tabela~\ref{tab:longa} e detalhado na Tabela~\ref{tab:resumo}.
+
+\begin{equation}\label{eq:roi}
+\mathrm{ROI} = \frac{R_{\text{líq}} - C_{\text{op}}}{C_{\text{op}}} \times 100\%
+\end{equation}
+
+\begin{longtable}{lrr}
+\caption{Evolução trimestral de indicadores (longtable).}\label{tab:longa} \\
+\toprule
+\rowcolor{headerbg}
+Indicador & Meta & Realizado \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{headerbg}
+Indicador & Meta & Realizado \\
+\midrule
+\endhead
+Disponibilidade SLA & 99{,}5\% & \cellcolor{highlight} 99{,}8\% \\
+Tempo médio de build & 4{,}0 s & 3{,}2 s \\
+Taxa de fidelidade XML & 100\% & 100\% \\
+\bottomrule
+\end{longtable}
+
+\clearpage
+\chapter{Plano de Ação}\label{ch:acao}
+A Tabela~\ref{tab:resumo} resume os entregáveis imediatos utilizando
+\texttt{tabularx} ajustado à largura da página, conforme o Capítulo~\ref{ch:exec}.
+
+\begin{table}[ht]
+\centering
+\caption{Entregáveis prioritários (tabularx).}\label{tab:resumo}
+\begin{tabularx}{\textwidth}{lXl}
+\toprule
+\rowcolor{headerbg}
+Código & Descrição da Iniciativa & Status \\
+\midrule
+E-01 & Validação XML/OPC nativa multiplataforma & \textcolor{corpblue}{Planejado} \\
+E-02 & Suporte a relatórios corporativos (\texttt{xcolor}, \texttt{longtable}) & \cellcolor{highlight} Concluído \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

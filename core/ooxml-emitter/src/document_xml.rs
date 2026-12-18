@@ -197,6 +197,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
                     inlines.push(Inline::Text {
                         text: format!("[{lbl}] "),
                         marks: bib_label_marks.clone(),
+                        color: None,
                     });
                 }
                 inlines.extend(entry.content.iter().cloned());
@@ -622,6 +623,7 @@ fn emit_block(
             label,
             caption,
             booktabs,
+            long_table,
             rows,
             ..
         } => {
@@ -632,6 +634,7 @@ fn emit_block(
                 label.as_deref(),
                 caption.as_deref(),
                 *booktabs,
+                *long_table,
                 rows,
                 out,
             );
@@ -1014,6 +1017,7 @@ fn emit_figure_block(
             &[Inline::Text {
                 text: format!("[Imagem ausente: {}]", assets.fallback_png_path),
                 marks: vec![TextMark::Italic],
+                color: None,
             }],
             out,
         );
@@ -1443,6 +1447,7 @@ fn emit_table_block(
     label: Option<&str>,
     caption: Option<&[Inline]>,
     booktabs: bool,
+    long_table: bool,
     rows: &[tex2docx_ir::TableRow],
     out: &mut String,
 ) {
@@ -1504,7 +1509,7 @@ fn emit_table_block(
     let max_cols = grid_cols.max(1) as u32;
     let table_w = state.content_width_twips;
     let col_w = table_w / max_cols;
-    let use_autofit = state.latex_faithful && booktabs;
+    let use_autofit = state.latex_faithful && booktabs && !long_table;
 
     out.push_str("<w:tbl><w:tblPr>");
     if use_autofit {
@@ -1555,8 +1560,15 @@ fn emit_table_block(
 
     for row in rows {
         out.push_str("<w:tr>");
-        if row.is_header {
-            out.push_str("<w:trPr><w:tblHeader/></w:trPr>");
+        if row.is_header || long_table {
+            out.push_str("<w:trPr>");
+            if long_table {
+                out.push_str("<w:cantSplit/>");
+            }
+            if row.is_header {
+                out.push_str("<w:tblHeader/>");
+            }
+            out.push_str("</w:trPr>");
         }
         let mut col_idx: usize = 0;
         let mut cell_iter = row.cells.iter().peekable();
@@ -1574,7 +1586,14 @@ fn emit_table_block(
                 if span > 1 {
                     out.push_str(&format!(r#"<w:gridSpan w:val="{span}"/>"#));
                 }
-                out.push_str("<w:vMerge/><w:vAlign w:val=\"center\"/>");
+                out.push_str("<w:vMerge/>");
+                if let Some(hex) = row.shading_hex.as_deref() {
+                    out.push_str(&format!(
+                        r#"<w:shd w:val="clear" w:color="auto" w:fill="{}"/>"#,
+                        xml_escape(hex)
+                    ));
+                }
+                out.push_str("<w:vAlign w:val=\"center\"/>");
                 out.push_str("</w:tcPr><w:p/></w:tc>");
 
                 for offset in 0..span as usize {
@@ -1588,15 +1607,19 @@ fn emit_table_block(
             }
 
             let Some(cell) = cell_iter.next() else {
+                out.push_str("<w:tc><w:tcPr>");
                 if use_autofit {
-                    out.push_str(
-                        r#"<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p/></w:tc>"#,
-                    );
+                    out.push_str(r#"<w:tcW w:w="0" w:type="auto"/>"#);
                 } else {
+                    out.push_str(&format!(r#"<w:tcW w:w="{col_w}" w:type="dxa"/>"#));
+                }
+                if let Some(hex) = row.shading_hex.as_deref() {
                     out.push_str(&format!(
-                        r#"<w:tc><w:tcPr><w:tcW w:w="{col_w}" w:type="dxa"/></w:tcPr><w:p/></w:tc>"#
+                        r#"<w:shd w:val="clear" w:color="auto" w:fill="{}"/>"#,
+                        xml_escape(hex)
                     ));
                 }
+                out.push_str("</w:tcPr><w:p/></w:tc>");
                 col_idx += 1;
                 continue;
             };
@@ -1625,6 +1648,12 @@ fn emit_table_block(
                     r#"<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>"#,
                 );
             }
+            if let Some(hex) = cell.shading_hex.as_deref().or(row.shading_hex.as_deref()) {
+                out.push_str(&format!(
+                    r#"<w:shd w:val="clear" w:color="auto" w:fill="{}"/>"#,
+                    xml_escape(hex)
+                ));
+            }
             out.push_str(r#"<w:vAlign w:val="center"/>"#);
             out.push_str("</w:tcPr>");
 
@@ -1638,7 +1667,7 @@ fn emit_table_block(
                             content
                                 .iter()
                                 .map(|inl| match inl {
-                                    Inline::Text { text, marks } => {
+                                    Inline::Text { text, marks, color } => {
                                         let mut m = marks.clone();
                                         if !m.contains(&TextMark::Bold) {
                                             m.push(TextMark::Bold);
@@ -1646,6 +1675,7 @@ fn emit_table_block(
                                         Inline::Text {
                                             text: text.clone(),
                                             marks: m,
+                                            color: color.clone(),
                                         }
                                     }
                                     other => other.clone(),
@@ -1740,7 +1770,7 @@ fn emit_simple_paragraph(
 fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String) {
     for inl in inlines {
         match inl {
-            Inline::Text { text, marks } => {
+            Inline::Text { text, marks, color } => {
                 if text.contains('\n') {
                     for (idx, part) in text.split('\n').enumerate() {
                         if idx > 0 {
@@ -1750,6 +1780,7 @@ fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String)
                             emit_text_run_styled(
                                 part,
                                 marks,
+                                color.as_deref(),
                                 &state.mono_font,
                                 &state.math_font,
                                 out,
@@ -1757,7 +1788,14 @@ fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String)
                         }
                     }
                 } else if !text.is_empty() {
-                    emit_text_run_styled(text, marks, &state.mono_font, &state.math_font, out);
+                    emit_text_run_styled(
+                        text,
+                        marks,
+                        color.as_deref(),
+                        &state.mono_font,
+                        &state.math_font,
+                        out,
+                    );
                 }
             }
             Inline::MathInline { latex, .. } => {
@@ -1797,9 +1835,9 @@ fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String)
                 out.push_str(&format!(r#"<w:hyperlink r:id="{rid}" w:history="1">"#));
                 for child in content {
                     match child {
-                        Inline::Text { text, marks } => {
+                        Inline::Text { text, marks, color } => {
                             out.push_str("<w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/>");
-                            emit_mark_rpr(marks, &state.mono_font, out);
+                            emit_mark_rpr(marks, color.as_deref(), &state.mono_font, out);
                             out.push_str(r#"</w:rPr><w:t xml:space="preserve">"#);
                             out.push_str(&xml_escape(text));
                             out.push_str("</w:t></w:r>");
@@ -1906,7 +1944,7 @@ fn emit_complex_field(instr: &str, cached_value: &str, marks: &[TextMark], out: 
         String::new()
     } else {
         let mut s = String::from("<w:rPr>");
-        emit_mark_rpr(marks, "Courier New", &mut s);
+        emit_mark_rpr(marks, None, "Courier New", &mut s);
         s.push_str("</w:rPr>");
         s
     };
@@ -1926,12 +1964,13 @@ fn emit_complex_field(instr: &str, cached_value: &str, marks: &[TextMark], out: 
 }
 
 fn emit_text_run(text: &str, marks: &[TextMark], out: &mut String) {
-    emit_text_run_styled(text, marks, "Courier New", "Cambria Math", out);
+    emit_text_run_styled(text, marks, None, "Courier New", "Cambria Math", out);
 }
 
 fn emit_text_run_styled(
     text: &str,
     marks: &[TextMark],
+    color_hex: Option<&str>,
     mono_font: &str,
     math_font: &str,
     out: &mut String,
@@ -1942,7 +1981,7 @@ fn emit_text_run_styled(
         let mut segments = text.split('\u{25FB}').peekable();
         while let Some(seg) = segments.next() {
             if !seg.is_empty() {
-                emit_plain_text_run(seg, marks, mono_font, out);
+                emit_plain_text_run(seg, marks, color_hex, mono_font, out);
             }
             if segments.peek().is_some() {
                 out.push_str(&format!(
@@ -1952,10 +1991,16 @@ fn emit_text_run_styled(
         }
         return;
     }
-    emit_plain_text_run(text, marks, mono_font, out);
+    emit_plain_text_run(text, marks, color_hex, mono_font, out);
 }
 
-fn emit_plain_text_run(text: &str, marks: &[TextMark], mono_font: &str, out: &mut String) {
+fn emit_plain_text_run(
+    text: &str,
+    marks: &[TextMark],
+    color_hex: Option<&str>,
+    mono_font: &str,
+    out: &mut String,
+) {
     // Em parágrafos justificados no Word, U+00A0 (vindo do `~` do LaTeX) não estica como no TeX,
     // deixando `Conforme (1)` colado e esticando exageradamente `(1)   e (2)`. Normalizamos para
     // espaço comum em prosa (preservando código `\texttt`).
@@ -1967,9 +2012,9 @@ fn emit_plain_text_run(text: &str, marks: &[TextMark], mono_font: &str, out: &mu
         text
     };
     out.push_str("<w:r>");
-    if !marks.is_empty() {
+    if !marks.is_empty() || color_hex.is_some() {
         out.push_str("<w:rPr>");
-        emit_mark_rpr(marks, mono_font, out);
+        emit_mark_rpr(marks, color_hex, mono_font, out);
         out.push_str("</w:rPr>");
     }
     out.push_str(r#"<w:t xml:space="preserve">"#);
@@ -1977,7 +2022,7 @@ fn emit_plain_text_run(text: &str, marks: &[TextMark], mono_font: &str, out: &mu
     out.push_str("</w:t></w:r>");
 }
 
-fn emit_mark_rpr(marks: &[TextMark], mono_font: &str, out: &mut String) {
+fn emit_mark_rpr(marks: &[TextMark], color_hex: Option<&str>, mono_font: &str, out: &mut String) {
     for mark in marks {
         match mark {
             TextMark::Bold => out.push_str("<w:b/>"),
@@ -1993,5 +2038,8 @@ fn emit_mark_rpr(marks: &[TextMark], mono_font: &str, out: &mut String) {
             TextMark::Subscript => out.push_str(r#"<w:vertAlign w:val="subscript"/>"#),
             TextMark::Smallcaps => out.push_str("<w:smallCaps/>"),
         }
+    }
+    if let Some(hex) = color_hex {
+        out.push_str(&format!(r#"<w:color w:val="{}"/>"#, xml_escape(hex)));
     }
 }

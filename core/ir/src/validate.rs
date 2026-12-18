@@ -112,7 +112,27 @@ fn validate_block(block: &Block, path: &str, errors: &mut Vec<ValidationError>) 
                 validate_inlines(cap, &format!("{path}.caption"), errors);
             }
             for (r, row) in rows.iter().enumerate() {
+                if let Some(hex) = &row.shading_hex
+                    && !is_valid_hex_color(hex)
+                {
+                    errors.push(ValidationError {
+                        path: format!("{path}.rows[{r}].shading_hex"),
+                        message: format!(
+                            "cor hexadecimal inválida (esperados 6 dígitos RGB): '{hex}'"
+                        ),
+                    });
+                }
                 for (c, cell) in row.cells.iter().enumerate() {
+                    if let Some(hex) = &cell.shading_hex
+                        && !is_valid_hex_color(hex)
+                    {
+                        errors.push(ValidationError {
+                            path: format!("{path}.rows[{r}].cells[{c}].shading_hex"),
+                            message: format!(
+                                "cor hexadecimal inválida (esperados 6 dígitos RGB): '{hex}'"
+                            ),
+                        });
+                    }
                     if cell.colspan < 1 {
                         errors.push(ValidationError {
                             path: format!("{path}.rows[{r}].cells[{c}].colspan"),
@@ -197,12 +217,25 @@ fn validate_inlines(inlines: &[Inline], path: &str, errors: &mut Vec<ValidationE
                     validate_block(b, &format!("{path}[{idx}].blocks[{b_idx}]"), errors);
                 }
             }
-            Inline::Text { .. }
-            | Inline::MathInline { .. }
-            | Inline::CrossRef { .. }
-            | Inline::Citation { .. } => {}
+            Inline::Text { color, .. } => {
+                if let Some(hex) = color
+                    && !is_valid_hex_color(hex)
+                {
+                    errors.push(ValidationError {
+                        path: format!("{path}[{idx}].color"),
+                        message: format!(
+                            "cor hexadecimal inválida (esperados 6 dígitos RGB): '{hex}'"
+                        ),
+                    });
+                }
+            }
+            Inline::MathInline { .. } | Inline::CrossRef { .. } | Inline::Citation { .. } => {}
         }
     }
+}
+
+fn is_valid_hex_color(s: &str) -> bool {
+    s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn validate_span(

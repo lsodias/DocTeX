@@ -40,7 +40,7 @@ fn print_usage() {
         "tex2docx v{} — Compilador LaTeX (.tex) para Word (.docx)\n\
 \n\
 USO:\n\
-  tex2docx compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee] [--report <diag.json>] [--no-tex]\n\
+  tex2docx compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--no-tex]\n\
   tex2docx inspect <arquivo.tex> [--no-tex]\n\
   tex2docx generate-templates [diretorio]\n\
   tex2docx install-fonts\n\
@@ -84,7 +84,9 @@ fn cmd_compile(args: &[String]) -> ExitCode {
                     match StyleProfile::parse(val) {
                         Some(p) => profile = Some(p),
                         None => {
-                            eprintln!("Erro: perfil inválido '{val}'. Use: default, abnt ou ieee.");
+                            eprintln!(
+                                "Erro: perfil inválido '{val}'. Use: default, abnt, ieee ou corporate."
+                            );
                             return ExitCode::from(2);
                         }
                     }
@@ -242,6 +244,7 @@ fn cmd_generate_templates(args: &[String]) -> ExitCode {
         StyleProfile::DefaultAcademic,
         StyleProfile::Abnt,
         StyleProfile::Ieee,
+        StyleProfile::CorporateReport,
     ] {
         let out_path = target_dir.join(profile.filename());
         if let Err(e) = write_reference_template_docx(profile, &out_path) {

@@ -1,5 +1,8 @@
 //! Adapter de Pandoc JSON AST (`pandoc -f latex -t json`) para a IR Canônica (`tex2docx-ir`).
 
+use crate::colors_and_tables::{
+    ColorPalette, MARKER_LONG_TABLE, PREFIX_CELL_COLOR, PREFIX_ROW_COLOR,
+};
 use crate::report_directives::{MARKER_LOF, MARKER_LOT, MARKER_PAGE_BREAK, MARKER_TOC};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -104,12 +107,40 @@ pub fn pandoc_ast_to_ir(
     document_class: Option<String>,
     uses_booktabs: bool,
 ) -> Document {
+    let default_palette = ColorPalette::default();
+    pandoc_ast_to_ir_with_colors(
+        ast,
+        labels,
+        citations,
+        compiled_graphics,
+        working_dir,
+        document_class,
+        uses_booktabs,
+        &default_palette,
+    )
+}
+
+/// Variante de [`pandoc_ast_to_ir`] com paleta de cores `xcolor` extraída do documento.
+#[allow(clippy::too_many_arguments)]
+pub fn pandoc_ast_to_ir_with_colors(
+    ast: &Value,
+    labels: &BTreeMap<String, LabelEntry>,
+    citations: &BTreeMap<String, String>,
+    compiled_graphics: &BTreeMap<String, CompiledGraphic>,
+    working_dir: &Path,
+    document_class: Option<String>,
+    uses_booktabs: bool,
+    colors: &ColorPalette,
+) -> Document {
     let mut ctx = ConvertContext {
         labels,
         citations,
         compiled_graphics,
         working_dir,
         uses_booktabs,
+        colors,
+        current_color: None,
+        next_table_is_long: false,
         diagnostics: Vec::new(),
     };
 
@@ -136,6 +167,9 @@ struct ConvertContext<'a> {
     compiled_graphics: &'a BTreeMap<String, CompiledGraphic>,
     working_dir: &'a Path,
     uses_booktabs: bool,
+    colors: &'a ColorPalette,
+    current_color: Option<String>,
+    next_table_is_long: bool,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -337,6 +371,10 @@ fn convert_single_block(block: &Value, out: &mut Vec<Block>, ctx: &mut ConvertCo
             let Some(inlines_arr) = c.and_then(Value::as_array) else {
                 return;
             };
+            if is_single_str_marker(inlines_arr, MARKER_LONG_TABLE) {
+                ctx.next_table_is_long = true;
+                return;
+            }
             if let Some(directive_block) = try_parse_report_directive_marker(inlines_arr) {
                 out.push(directive_block);
                 return;
@@ -492,6 +530,15 @@ fn convert_single_block(block: &Value, out: &mut Vec<Block>, ctx: &mut ConvertCo
             });
         }
     }
+}
+
+fn is_single_str_marker(inlines_arr: &[Value], expected: &str) -> bool {
+    if inlines_arr.len() != 1 {
+        return false;
+    }
+    let node = &inlines_arr[0];
+    node.get("t").and_then(Value::as_str) == Some("Str")
+        && node.get("c").and_then(Value::as_str) == Some(expected)
 }
 
 fn try_parse_report_directive_marker(inlines_arr: &[Value]) -> Option<Block> {
@@ -836,10 +883,13 @@ fn convert_table(c: Option<&Value>, ctx: &mut ConvertContext<'_>) -> Option<Bloc
         }
     }
 
+    let long_table = std::mem::take(&mut ctx.next_table_is_long);
+
     Some(Block::Table {
         label: (!id.is_empty()).then_some(id),
         caption,
         booktabs: ctx.uses_booktabs,
+        long_table,
         rows,
         span: None,
     })
@@ -854,6 +904,7 @@ fn convert_table_row(
     let cells_arr = row.as_array()?.get(1)?.as_array()?;
     let mut cells = Vec::with_capacity(cells_arr.len());
     let mut col_cursor = 0usize;
+    let mut row_shading_hex: Option<String> = None;
 
     for cell in cells_arr {
         // Pandoc Cell: [Attr, Alignment, RowSpan, ColSpan, [Block]]
@@ -868,21 +919,68 @@ fn convert_table_row(
             .unwrap_or(TextAlign::Left);
         let rowspan = c_arr[2].as_u64().unwrap_or(1).max(1) as u32;
         let colspan = c_arr[3].as_u64().unwrap_or(1).max(1) as u32;
-        let blocks = c_arr[4]
+        let mut blocks = c_arr[4]
             .as_array()
             .map(|bs| convert_blocks(bs, ctx))
             .unwrap_or_default();
+
+        let (found_row_shd, found_cell_shd) = extract_table_color_markers(&mut blocks);
+        if row_shading_hex.is_none() && found_row_shd.is_some() {
+            row_shading_hex = found_row_shd;
+        }
 
         col_cursor += colspan as usize;
         cells.push(TableCell {
             colspan,
             rowspan,
             align,
+            shading_hex: found_cell_shd,
             blocks,
         });
     }
 
-    Some(TableRow { is_header, cells })
+    Some(TableRow {
+        is_header,
+        shading_hex: row_shading_hex,
+        cells,
+    })
+}
+
+fn extract_table_color_markers(blocks: &mut [Block]) -> (Option<String>, Option<String>) {
+    let mut row_hex: Option<String> = None;
+    let mut cell_hex: Option<String> = None;
+
+    for block in blocks.iter_mut() {
+        if let Block::Paragraph { content, .. } = block {
+            for inl in content.iter_mut() {
+                if let Inline::Text { text, .. } = inl {
+                    loop {
+                        let trimmed = text.trim_start();
+                        if let Some(rest) = trimmed.strip_prefix(PREFIX_ROW_COLOR)
+                            && rest.len() >= 6
+                            && rest.as_bytes()[..6].iter().all(u8::is_ascii_hexdigit)
+                        {
+                            row_hex = Some(rest[..6].to_ascii_uppercase());
+                            *text = rest[6..].trim_start().to_string();
+                            continue;
+                        }
+                        if let Some(rest) = trimmed.strip_prefix(PREFIX_CELL_COLOR)
+                            && rest.len() >= 6
+                            && rest.as_bytes()[..6].iter().all(u8::is_ascii_hexdigit)
+                        {
+                            cell_hex = Some(rest[..6].to_ascii_uppercase());
+                            *text = rest[6..].trim_start().to_string();
+                            continue;
+                        }
+                        break;
+                    }
+                }
+            }
+            content.retain(|inl| !matches!(inl, Inline::Text { text, .. } if text.is_empty()));
+        }
+    }
+
+    (row_hex, cell_hex)
 }
 
 fn parse_alignment(val: &Value) -> Option<TextAlign> {
@@ -1052,6 +1150,7 @@ fn convert_single_inline(
                 out.push(Inline::Text {
                     text: s.to_string(),
                     marks: marks.to_vec(),
+                    color: ctx.current_color.clone(),
                 });
             }
         }
@@ -1059,12 +1158,14 @@ fn convert_single_inline(
             out.push(Inline::Text {
                 text: " ".to_string(),
                 marks: marks.to_vec(),
+                color: ctx.current_color.clone(),
             });
         }
         "LineBreak" => {
             out.push(Inline::Text {
                 text: "\n".to_string(),
                 marks: marks.to_vec(),
+                color: ctx.current_color.clone(),
             });
         }
         "Strong" => push_marked(c, marks, TextMark::Bold, out, ctx),
@@ -1086,6 +1187,7 @@ fn convert_single_inline(
                 out.push(Inline::Text {
                     text: text.to_string(),
                     marks: m,
+                    color: ctx.current_color.clone(),
                 });
             }
         }
@@ -1102,6 +1204,7 @@ fn convert_single_inline(
                 out.push(Inline::Text {
                     text: open.to_string(),
                     marks: marks.to_vec(),
+                    color: ctx.current_color.clone(),
                 });
                 if let Some(inner) = arr[1].as_array() {
                     for item in inner {
@@ -1111,6 +1214,7 @@ fn convert_single_inline(
                 out.push(Inline::Text {
                     text: close.to_string(),
                     marks: marks.to_vec(),
+                    color: ctx.current_color.clone(),
                 });
             }
         }
@@ -1255,8 +1359,21 @@ fn convert_single_inline(
                 && arr.len() >= 2
                 && let Some(inner) = arr[1].as_array()
             {
+                let (_, _, kvs) = parse_attr(&arr[0]);
+                let span_color = kvs
+                    .iter()
+                    .find(|(k, _)| k == "style")
+                    .and_then(|(_, style)| extract_css_color_expr(style))
+                    .and_then(|expr| ctx.colors.resolve_hex(expr));
+
+                let prev_color = span_color.map(|hex| ctx.current_color.replace(hex));
+
                 for item in inner {
                     convert_single_inline(item, marks, out, ctx);
+                }
+
+                if let Some(prev) = prev_color {
+                    ctx.current_color = prev;
                 }
             }
         }
@@ -1303,20 +1420,36 @@ fn push_marked(
     }
 }
 
+fn extract_css_color_expr(style: &str) -> Option<&str> {
+    for decl in style.split(';') {
+        if let Some((prop, val)) = decl.split_once(':')
+            && prop.trim().eq_ignore_ascii_case("color")
+        {
+            let v = val.trim();
+            if !v.is_empty() {
+                return Some(v);
+            }
+        }
+    }
+    None
+}
+
 fn merge_adjacent_text(inlines: Vec<Inline>) -> Vec<Inline> {
     let mut merged: Vec<Inline> = Vec::with_capacity(inlines.len());
     for inl in inlines {
-        if let Inline::Text { text, marks } = inl {
+        if let Inline::Text { text, marks, color } = inl {
             if let Some(Inline::Text {
                 text: prev_text,
                 marks: prev_marks,
+                color: prev_color,
             }) = merged.last_mut()
                 && *prev_marks == marks
+                && *prev_color == color
             {
                 prev_text.push_str(&text);
                 continue;
             }
-            merged.push(Inline::Text { text, marks });
+            merged.push(Inline::Text { text, marks, color });
         } else {
             merged.push(inl);
         }
@@ -1393,7 +1526,7 @@ fn extract_theorem_header_and_clean_body(
     {
         if default_kind == "Proof" {
             // Pandoc emite `Emph("Proof.")` (ou título customizado do `proof`) no início
-            if let Inline::Text { text, marks } = &content[0]
+            if let Inline::Text { text, marks, .. } = &content[0]
                 && marks.contains(&TextMark::Italic)
                 && text.trim().ends_with('.')
             {
@@ -1406,7 +1539,7 @@ fn extract_theorem_header_and_clean_body(
                     *next_t = next_t.trim_start().to_string();
                 }
             }
-        } else if let Inline::Text { text, marks } = &content[0]
+        } else if let Inline::Text { text, marks, .. } = &content[0]
             && marks.contains(&TextMark::Bold)
         {
             // Ex.: "Teorema 1" ou "Teorema 1." ou "Lema 2"
