@@ -47,8 +47,10 @@ adicione os arquivos da tarefa com `git add`, faça o commit e envie a branch
 com `git push -u origin HEAD`. Abra um [pull request](https://github.com/lsodias/DocTeX/compare)
 para a outra pessoa revisar. Aguardem os três resultados da
 [integração contínua](https://github.com/lsodias/DocTeX/actions) antes de integrar.
-O Linux executa a suíte completa. Windows e macOS compilam todos os testes
-e executam os testes de esquema e de leitura de AUX, BBL e LOG.
+O Linux executa `rustfmt`, `clippy` e a suíte completa. Windows e macOS
+verificam formatação e `clippy`, compilam todos os testes e executam os testes
+de esquema, parsers de AUX/BBL/LOG, pré-processador, extrator gráfico e CLI
+(com validação OMML/OOXML adicional no macOS via `xmllint`).
 
 ## Documentação Principal
 

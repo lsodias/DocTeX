@@ -30,18 +30,32 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Selecionar Rust estável
-        run: rustup default stable
+      - name: Selecionar Rust estável e componentes de qualidade
+        run: |
+          rustup default stable
+          rustup component add rustfmt clippy
+
+      - name: Verificar formatação (rustfmt)
+        run: cargo fmt --all -- --check
+
+      - name: Verificar lint (clippy)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Compilar todos os módulos e testes
         run: cargo test --workspace --locked --no-run
 
-      - name: Validar o esquema e os identificadores do documento
+      - name: Validar esquema, parsers e testes unitários multiplataforma
         if: runner.os != 'Linux'
-        run: cargo test --locked -p tex2docx-ir
-      - name: Testar a leitura de arquivos AUX, BBL e LOG
-        if: runner.os != 'Linux'
-        run: cargo test --locked -p tex2docx-tex-runner --test runner_and_parsers parser_
+        run: |
+          cargo test --locked -p tex2docx-ir
+          cargo test --locked -p tex2docx-tex-runner --test runner_and_parsers parser_
+          cargo test --locked -p tex2docx-cli --bins
+          cargo test --locked -p tex2docx-graphics --test graphics_pipeline extracts_two_tikz_blocks_and_inherits_tikz_libraries
+          cargo test --locked -p tex2docx-frontend-tex --test frontend_pipeline preprocessor_guards_against_include_cycles
+
+      - name: Validar OMML e emissor OOXML com xmllint nativo (macOS)
+        if: runner.os == 'macOS'
+        run: cargo test --locked -p tex2docx-math-omml -p tex2docx-ooxml-emitter
 
       - name: Instalar TeX Live, Pandoc e xmllint
         if: runner.os == 'Linux'
