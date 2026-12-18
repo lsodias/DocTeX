@@ -1,0 +1,35 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+
+\definecolor{brandblue}{HTML}{1F4E79}
+\definecolor{brandbg}{HTML}{EBF3FA}
+
+\title{Micro-Fixture M13: Caixas de Destaque (\texttt{tcolorbox} e \texttt{\textbackslash fbox})}
+\author{DocTeX}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Caixas com T\'itulo e Conte\'udo Aninhado}
+
+\begin{tcolorbox}[colback=brandbg, colframe=brandblue, title={Resumo \textbf{Executivo}}]
+Esta caixa combina texto, f\'ormula inline $\alpha + \beta = 1$\footnote{Nota de rodap\'e dentro de uma caixa \texttt{tcolorbox}.} e uma lista:
+\begin{itemize}
+  \item Preserva cores de borda (\texttt{colframe}) e fundo (\texttt{colback}).
+  \item Suporta blocos aninhados arbitr\'arios com validade OPC.
+\end{itemize}
+\end{tcolorbox}
+
+\begin{tcolorbox}[colback=yellow!12!white, colframe=orange!80!black]
+Caixa sem t\'itulo com mistura de cores \texttt{xcolor} e equa\c{c}\~ao em destaque:
+\[
+  E = mc^2
+\]
+\end{tcolorbox}
+
+\fbox{Caixa simples isolada com \texttt{\textbackslash fbox}.}
+
+\end{document}

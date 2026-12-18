@@ -424,3 +424,83 @@ fn table_cell_with_empty_or_non_paragraph_content_always_closes_with_paragraph()
         "célula com MathBlock deve encerrar com </w:p> antes de </w:tc>"
     );
 }
+
+#[test]
+fn callout_with_title_list_math_and_footnote_passes_opc_validator() {
+    let mut doc = Document::new();
+    doc.labels.insert(
+        "box:nota".to_string(),
+        LabelEntry {
+            bookmark_id: make_bookmark_id("box:nota"),
+            kind: LabelKind::Other,
+            counter_name: None,
+            resolved_number: "1".to_string(),
+            resolved_page: Some(1),
+            title: Some("Nota Importante".to_string()),
+        },
+    );
+    doc.blocks = vec![
+        Block::Callout {
+            title: Some(vec![Inline::plain("Nota Importante")]),
+            frame_color: Some("1F4E79".to_string()),
+            bg_color: Some("EBF3FA".to_string()),
+            label: Some("box:nota".to_string()),
+            body: vec![
+                Block::Paragraph {
+                    style: None,
+                    content: vec![
+                        Inline::plain("Fórmula "),
+                        Inline::MathInline {
+                            latex: r"\alpha + \beta".to_string(),
+                            mathml: None,
+                        },
+                        Inline::Footnote {
+                            blocks: vec![Block::Paragraph {
+                                style: None,
+                                content: vec![Inline::plain("Nota dentro da caixa.")],
+                                span: None,
+                            }],
+                        },
+                    ],
+                    span: None,
+                },
+                Block::List {
+                    ordered: false,
+                    items: vec![vec![Block::Paragraph {
+                        style: None,
+                        content: vec![Inline::plain("Item listado na caixa")],
+                        span: None,
+                    }]],
+                    span: None,
+                },
+            ],
+            span: None,
+        },
+        Block::Callout {
+            title: None,
+            frame_color: Some("CBD5E0".to_string()),
+            bg_color: Some("FFFFFF".to_string()),
+            label: None,
+            body: vec![],
+            span: None,
+        },
+    ];
+
+    let parts = emit_and_extract_xml_parts(&doc);
+    let doc_xml = &parts["word/document.xml"];
+    let footnotes_xml = &parts["word/footnotes.xml"];
+
+    assert!(doc_xml.contains(r#"w:color="1F4E79""#));
+    assert!(doc_xml.contains(r#"w:fill="1F4E79""#));
+    assert!(doc_xml.contains(r#"w:fill="EBF3FA""#));
+    assert!(doc_xml.contains(r#"<w:color w:val="FFFFFF"/>"#));
+    assert!(doc_xml.contains("Nota Importante"));
+    assert!(doc_xml.contains("<m:oMath>"));
+    assert!(doc_xml.contains(r#"<w:numId w:val="1"/>"#));
+    assert!(doc_xml.contains(r#"<w:footnoteReference w:id="1"/>"#));
+    assert!(footnotes_xml.contains("Nota dentro da caixa."));
+    assert!(
+        doc_xml.contains("<w:p/></w:tc>"),
+        "caixa com corpo vazio deve encerrar <w:tc> com <w:p/> obrigatório"
+    );
+}

@@ -8,6 +8,7 @@
 //! - [`theorems`]: M14 — detecção e limpeza de cabeçalhos `amsthm` (teoremas, lemas, provas).
 //! - [`citations`]: M20 / M21 / M22 — referências cruzadas (`\ref`/`\eqref`/`\cref`), links e citações.
 
+pub(crate) mod callouts;
 pub(crate) mod citations;
 pub(crate) mod figures;
 pub(crate) mod math;

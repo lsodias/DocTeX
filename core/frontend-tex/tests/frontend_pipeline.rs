@@ -448,3 +448,60 @@ Conforme a Equação~\eqref{eq:opt}.
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn compiles_m13_callouts_tcolorbox_and_fbox_to_valid_ir() {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/elements/m13_callouts_tcolorbox/main.tex");
+    let doc = compile_tex_to_ir(&fixture, &FrontendConfig::default())
+        .expect("micro-fixture M13 (tcolorbox + fbox) deve compilar até IR válida");
+
+    let callouts: Vec<&Block> = doc
+        .blocks
+        .iter()
+        .filter(|b| matches!(b, Block::Callout { .. }))
+        .collect();
+    assert_eq!(
+        callouts.len(),
+        3,
+        "esperadas 3 caixas (2 tcolorbox + 1 fbox), encontradas: {callouts:#?}"
+    );
+
+    match callouts[0] {
+        Block::Callout {
+            title,
+            frame_color,
+            bg_color,
+            body,
+            ..
+        } => {
+            assert!(title.is_some(), "primeira tcolorbox deve preservar título");
+            assert_eq!(frame_color.as_deref(), Some("1F4E79"));
+            assert_eq!(bg_color.as_deref(), Some("EBF3FA"));
+            assert!(
+                body.iter().any(|b| matches!(b, Block::List { .. })),
+                "primeira tcolorbox deve preservar lista aninhada"
+            );
+        }
+        _ => unreachable!(),
+    }
+
+    match callouts[1] {
+        Block::Callout {
+            title,
+            frame_color,
+            bg_color,
+            body,
+            ..
+        } => {
+            assert!(title.is_none());
+            assert!(frame_color.is_some());
+            assert!(bg_color.is_some());
+            assert!(
+                body.iter().any(|b| matches!(b, Block::MathBlock { .. })),
+                "segunda tcolorbox deve preservar MathBlock aninhado"
+            );
+        }
+        _ => unreachable!(),
+    }
+}

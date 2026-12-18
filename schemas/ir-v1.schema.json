@@ -306,6 +306,19 @@
             "title": { "type": "string" },
             "span": { "$ref": "#/$defs/source_span" }
           }
+        },
+        {
+          "type": "object",
+          "required": ["type", "body"],
+          "properties": {
+            "type": { "const": "callout" },
+            "title": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
+            "frame_color": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" },
+            "bg_color": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" },
+            "label": { "type": "string" },
+            "body": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
         }
       ]
     },

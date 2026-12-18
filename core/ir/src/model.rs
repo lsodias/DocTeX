@@ -369,6 +369,19 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<SourceSpan>,
     },
+    Callout {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<Vec<Inline>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bg_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+        body: Vec<Block>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<SourceSpan>,
+    },
 }
 
 /// Tipo de lista gerada nativamente via campo `TOC` do Microsoft Word.
