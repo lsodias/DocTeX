@@ -264,6 +264,10 @@ fn default_one() -> u32 {
     1
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
@@ -312,6 +316,10 @@ pub enum Block {
         caption: Option<Vec<Inline>>,
         #[serde(default)]
         booktabs: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        long_table: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        full_width: bool,
         rows: Vec<TableRow>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<SourceSpan>,
@@ -377,6 +385,8 @@ pub enum GeneratedListKind {
 pub struct TableRow {
     #[serde(default)]
     pub is_header: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading_hex: Option<String>,
     pub cells: Vec<TableCell>,
 }
 
@@ -389,6 +399,8 @@ pub struct TableCell {
     pub rowspan: u32,
     #[serde(default)]
     pub align: TextAlign,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading_hex: Option<String>,
     pub blocks: Vec<Block>,
 }
 
@@ -420,6 +432,8 @@ pub enum Inline {
         text: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         marks: Vec<TextMark>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
     },
     MathInline {
         latex: String,
@@ -452,6 +466,7 @@ impl Inline {
         Self::Text {
             text: text.into(),
             marks: Vec::new(),
+            color: None,
         }
     }
 }

@@ -6,4 +6,4 @@ Armazena documentos `.docx` limpos que definem estilos tipográficos, margens, c
 - `default-academic.docx` — **Fase 1:** estilo limpo universal (títulos hierárquicos, parágrafo, legenda, citação, nota de rodapé, código).
 - `abnt.docx` — **Fase 2:** normas ABNT para trabalhos acadêmicos.
 - `ieee.docx` — **Fase 2:** layout de conferência/periódico IEEE (duas colunas).
-- `corporate-report.docx` — **Fase 2.4:** perfil executivo/técnico para relatórios empresariais.
+- `corporate-report.docx` — **Fase 2.4:** perfil executivo/técnico para relatórios empresariais (disponível via `--profile corporate`).

@@ -1,6 +1,6 @@
 //! Gerador de `word/document.xml` a partir da IR Canônica (`tex2docx-ir`).
 
-use crate::parts::{A_NS, ASVG_NS, MediaAsset, PIC_NS, REL_NS, WP_NS, xml_escape};
+use crate::parts::{A_NS, ASVG_NS, ExtraHfPart, MediaAsset, PIC_NS, REL_NS, WP_NS, xml_escape};
 use crate::template::ResolvedTemplate;
 use std::fs;
 use std::path::Path;
@@ -20,8 +20,21 @@ pub struct DocumentXmlResult {
     pub hyperlinks: Vec<(String, String)>,
     pub media_assets: Vec<MediaAsset>,
     pub footnotes: Vec<(u32, String)>,
-    pub header_rel_id: Option<String>,
+    pub extra_hf_parts: Vec<ExtraHfPart>,
     pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Opções de seção OOXML para espelhar `titlepage`, `plain` e `fancyhdr` do LaTeX.
+#[derive(Debug, Clone, Default)]
+struct SectionOpts {
+    header_default: Option<String>,
+    header_first: Option<String>,
+    footer_default: Option<String>,
+    footer_first: Option<String>,
+    next_page: bool,
+    page_num_start: Option<u32>,
+    v_align_center: bool,
+    title_pg: bool,
 }
 
 /// Serializa um `Document` IR para `word/document.xml` respeitando a geometria, tipografia e rótulos do template/TeX.
@@ -87,6 +100,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         next_bookmark_id: 1,
         next_rel_idx: 7, // rId1..rId6 reservados para styles/numbering/footnotes/settings/footer1/fontTable
         next_media_idx: 1,
+        body_font_size_hp: template.body_font_size_hp,
         mono_font: template.mono_font.clone(),
         math_font: template.math_font.clone(),
         next_doc_pr_id: 1,
@@ -97,9 +111,72 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         diagnostics: Vec::new(),
     };
 
-    let has_custom_header = layout
-        .and_then(|l| l.header_footer.as_ref())
-        .is_some_and(HeaderFooterConfig::has_header);
+    let hf_cfg = layout.and_then(|l| l.header_footer.as_ref());
+    let has_custom_header = hf_cfg.is_some_and(HeaderFooterConfig::has_header);
+    let has_custom_footer = hf_cfg.is_some_and(HeaderFooterConfig::has_custom_footer);
+    let report_faithful = is_report_class && template.latex_faithful;
+    let has_titlepage = report_faithful && !doc.metadata.title.is_empty();
+
+    let mut extra_hf_parts: Vec<ExtraHfPart> = Vec::new();
+    let header_fancy_rid = if has_custom_header {
+        let rid = state.alloc_rel_id();
+        extra_hf_parts.push(ExtraHfPart {
+            rel_id: rid.clone(),
+            target_in_word: "header1.xml".to_string(),
+            is_header: true,
+        });
+        Some(rid)
+    } else {
+        None
+    };
+    let header_empty_rid = if report_faithful && has_custom_header {
+        let rid = state.alloc_rel_id();
+        extra_hf_parts.push(ExtraHfPart {
+            rel_id: rid.clone(),
+            target_in_word: "header_empty.xml".to_string(),
+            is_header: true,
+        });
+        Some(rid)
+    } else {
+        None
+    };
+    let footer_plain_rid = if report_faithful && has_custom_footer {
+        let rid = state.alloc_rel_id();
+        extra_hf_parts.push(ExtraHfPart {
+            rel_id: rid.clone(),
+            target_in_word: "footer_plain.xml".to_string(),
+            is_header: false,
+        });
+        Some(rid)
+    } else {
+        None
+    };
+    let footer_empty_rid = if has_titlepage {
+        let rid = state.alloc_rel_id();
+        extra_hf_parts.push(ExtraHfPart {
+            rel_id: rid.clone(),
+            target_in_word: "footer_empty.xml".to_string(),
+            is_header: false,
+        });
+        Some(rid)
+    } else {
+        None
+    };
+
+    let make_plain_first_section = |next_page: bool, page_num_start: Option<u32>| SectionOpts {
+        header_default: header_fancy_rid.clone(),
+        header_first: header_empty_rid.clone(),
+        footer_default: Some("rId5".to_string()),
+        footer_first: if has_custom_footer {
+            footer_plain_rid.clone()
+        } else {
+            Some("rId5".to_string())
+        },
+        next_page,
+        page_num_start,
+        v_align_center: false,
+        title_pg: has_custom_header || has_custom_footer,
+    };
 
     let mut body = String::with_capacity(16 * 1024);
 
@@ -110,9 +187,38 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         state.has_emitted_content_before = true;
     }
 
+    let mut current_report_section = make_plain_first_section(false, None);
+    let mut report_section_has_content = !has_titlepage && state.has_emitted_content_before;
+    let mut report_has_closed_section = false;
+    let mut pending_page_num_start: Option<u32> = None;
+
+    if has_titlepage {
+        // No `report.cls`, `\maketitle` ocupa uma página dedicada centralizada verticalmente,
+        // sem cabeçalho nem rodapé (`empty`), e a página seguinte reinicia a contagem em 1.
+        let title_sect_pr = build_custom_sect_pr(
+            &template.sect_pr_xml,
+            &SectionOpts {
+                header_default: header_empty_rid.clone(),
+                header_first: None,
+                footer_default: footer_empty_rid.clone(),
+                footer_first: None,
+                next_page: false,
+                page_num_start: None,
+                v_align_center: true,
+                title_pg: false,
+            },
+        );
+        emit_section_break_paragraph(&mut body, &title_sect_pr);
+        report_has_closed_section = true;
+        report_section_has_content = false;
+        pending_page_num_start = Some(1);
+        current_report_section = make_plain_first_section(true, Some(1));
+        state.last_block_was_page_break = true;
+    }
+
     // 2. Blocos principais do documento (agrupa sistemas `align` consecutivos para alinhar pelo `&`
     //    e detecta páginas finais exclusivas de floats via `.aux` para centralização vertical 1:1)
-    let trailing_float_page_start = if state.latex_faithful {
+    let trailing_float_page_start = if state.latex_faithful && !report_faithful {
         detect_trailing_float_page_start(doc)
     } else {
         None
@@ -123,6 +229,50 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         if trailing_float_page_start == Some(b_idx) {
             emit_section_break_paragraph(&mut body, &template.sect_pr_xml);
         }
+
+        if report_faithful {
+            // No LaTeX (`report`), `\newpage`/`\clearpage` imediatamente antes de `\chapter`,
+            // `\tableofcontents`, `\listoffigures` ou `\listoftables` não gera página em branco.
+            if matches!(doc.blocks[b_idx], Block::PageBreak { .. })
+                && matches!(
+                    doc.blocks.get(b_idx + 1),
+                    Some(Block::Heading { level: 1, .. } | Block::GeneratedList { .. })
+                )
+            {
+                b_idx += 1;
+                continue;
+            }
+
+            if matches!(
+                doc.blocks[b_idx],
+                Block::Heading { level: 1, .. } | Block::GeneratedList { .. }
+            ) {
+                if report_section_has_content {
+                    let prev_sect_pr =
+                        build_custom_sect_pr(&template.sect_pr_xml, &current_report_section);
+                    emit_section_break_paragraph(&mut body, &prev_sect_pr);
+                    report_has_closed_section = true;
+                }
+                let start_num = pending_page_num_start.take();
+                current_report_section =
+                    make_plain_first_section(report_has_closed_section, start_num);
+                // Equivalente ao `\vspace*{50pt}` de `\@makechapterhead` / `\@makeschapterhead` no `report.cls`
+                body.push_str(
+                    r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1000" w:lineRule="exact"/></w:pPr></w:p>
+"#,
+                );
+                state.last_block_was_page_break = true;
+                report_section_has_content = true;
+            } else {
+                if pending_page_num_start.is_some() && !report_section_has_content {
+                    let start_num = pending_page_num_start.take();
+                    current_report_section =
+                        make_plain_first_section(report_has_closed_section, start_num);
+                }
+                report_section_has_content = true;
+            }
+        }
+
         if is_align_math_block(&doc.blocks[b_idx]) {
             let start = b_idx;
             while b_idx < doc.blocks.len()
@@ -197,6 +347,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
                     inlines.push(Inline::Text {
                         text: format!("[{lbl}] "),
                         marks: bib_label_marks.clone(),
+                        color: None,
                     });
                 }
                 inlines.extend(entry.content.iter().cloned());
@@ -223,19 +374,18 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
     }
 
     // 5. Propriedades de seção (sempre último filho direto de <w:body>)
-    let header_rel_id = if has_custom_header {
-        Some(state.alloc_rel_id())
+    let final_sect_pr = if report_faithful {
+        build_custom_sect_pr(&template.sect_pr_xml, &current_report_section)
     } else {
-        None
-    };
-    let final_sect_pr = if trailing_float_page_start.is_some() {
-        make_centered_float_page_sect_pr(&template.sect_pr_xml)
-    } else {
-        template.sect_pr_xml.clone()
-    };
-    let final_sect_pr = match header_rel_id.as_deref() {
-        Some(rid) => inject_header_reference_into_sect_pr(&final_sect_pr, rid),
-        None => final_sect_pr,
+        let base = if trailing_float_page_start.is_some() {
+            make_centered_float_page_sect_pr(&template.sect_pr_xml)
+        } else {
+            template.sect_pr_xml.clone()
+        };
+        match header_fancy_rid.as_deref() {
+            Some(rid) => inject_header_reference_into_sect_pr(&base, rid),
+            None => base,
+        }
     };
     body.push_str(&final_sect_pr);
 
@@ -253,7 +403,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         hyperlinks: state.hyperlinks,
         media_assets: state.media_assets,
         footnotes: state.footnotes,
-        header_rel_id,
+        extra_hf_parts,
         diagnostics: state.diagnostics,
     }
 }
@@ -279,6 +429,7 @@ struct EmitState<'a> {
     next_bookmark_id: u32,
     next_rel_idx: u32,
     next_media_idx: u32,
+    body_font_size_hp: u32,
     mono_font: String,
     math_font: String,
     next_doc_pr_id: u32,
@@ -360,7 +511,7 @@ fn emit_metadata(state: &mut EmitState<'_>, template: &ResolvedTemplate, out: &m
         || md.date.as_deref().is_some_and(|d| !d.is_empty());
 
     if !md.title.is_empty() {
-        if state.latex_faithful {
+        if state.latex_faithful && !state.is_report_class {
             // Equivalente exato ao `\null\vskip 2em` de `\@maketitle` no `article.cls`:
             // o Word suprime `w:before` no 1º parágrafo da página, então um parágrafo-espaçador
             // de altura exata (`860` twips = 43pt) posiciona o título exatamente em y = 189pt.
@@ -394,7 +545,7 @@ fn emit_metadata(state: &mut EmitState<'_>, template: &ResolvedTemplate, out: &m
     if let Some(date) = &md.date
         && !date.is_empty()
     {
-        if state.latex_faithful && md.abstract_blocks.is_empty() {
+        if state.latex_faithful && !state.is_report_class && md.abstract_blocks.is_empty() {
             // Sem Abstract, `\maketitle` + primeira `\section` somam ~53pt entre baseline da Data e Seção 1
             out.push_str(
                 r#"<w:p><w:pPr><w:pStyle w:val="Date"/><w:spacing w:before="0" w:after="680"/></w:pPr>"#,
@@ -472,6 +623,62 @@ fn emit_block(
                     .as_deref()
                     .and_then(|l| state.doc.labels.get(l))
                     .is_some();
+
+            // No `report.cls` (modo fiel 1:1), `\chapter{Título}` renderiza em dois parágrafos:
+            //   1) `Chapter N` em `\huge\bfseries` (20.74pt) + 20pt de espaço inferior (com o bookmark no número)
+            //   2) `Título` em `Heading1` (`\Huge\bfseries`, 24.88pt) + 40pt de espaço inferior
+            if is_chapter && state.latex_faithful {
+                state.last_block_was_float = false;
+                state.last_block_was_page_break = false;
+                state.has_emitted_content_before = true;
+
+                if *numbered
+                    && let Some(lbl) = label
+                    && let Some(entry) = state.doc.labels.get(lbl)
+                {
+                    // Em `size12.clo` (`12pt`), `\huge` e `\Huge` são ambos 24.88pt (2.074x);
+                    // em `10pt`/`11pt`, `\huge` é 20.74pt (~1.728x) e `\Huge` é 24.88pt.
+                    let chap_label_hp = if state.body_font_size_hp >= 23 {
+                        ((f64::from(state.body_font_size_hp) * 2.074).round() as u32).max(40)
+                    } else {
+                        ((f64::from(state.body_font_size_hp) * 1.728).round() as u32).max(34)
+                    };
+                    let chap_prefix = format!("{} ", state.chapter_label);
+                    let bm_num = state.alloc_bookmark_num();
+                    let bm_name = xml_escape(&entry.bookmark_id);
+                    out.push_str(
+                        r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:keepNext/><w:jc w:val="left"/><w:ind w:left="0" w:firstLine="0"/><w:spacing w:before="0" w:after="400" w:line="600" w:lineRule="atLeast"/></w:pPr>"#,
+                    );
+                    out.push_str(&format!(
+                        r#"<w:r><w:rPr><w:b/><w:sz w:val="{chap_label_hp}"/><w:szCs w:val="{chap_label_hp}"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r>"#,
+                        xml_escape(&chap_prefix)
+                    ));
+                    out.push_str(&format!(
+                        r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
+                    ));
+                    out.push_str(&format!(
+                        r#"<w:r><w:rPr><w:b/><w:sz w:val="{chap_label_hp}"/><w:szCs w:val="{chap_label_hp}"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r>"#,
+                        xml_escape(&entry.resolved_number)
+                    ));
+                    out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/></w:p>"#));
+                    out.push('\n');
+                } else if let Some(lbl) = label {
+                    let bm_num = state.alloc_bookmark_num();
+                    let bm_name = xml_escape(&state.bookmark_name_for_label(lbl));
+                    out.push_str(&format!(
+                        r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/><w:bookmarkEnd w:id="{bm_num}"/>"#
+                    ));
+                }
+
+                out.push_str(
+                    r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:ind w:left="0" w:hanging="0"/></w:pPr>"#,
+                );
+                emit_inlines(state, content, out);
+                out.push_str("</w:p>\n");
+                state.suppress_next_parindent = true;
+                return;
+            }
+
             out.push_str("<w:p><w:pPr>");
             out.push_str(&format!(r#"<w:pStyle w:val="{style}"/>"#));
             if is_chapter && state.has_emitted_content_before && !state.last_block_was_page_break {
@@ -511,11 +718,7 @@ fn emit_block(
                 emit_text_run(&entry.resolved_number, &[], out);
                 out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/>"#));
                 if is_chapter {
-                    if state.latex_faithful {
-                        out.push_str("<w:r><w:br/></w:r>");
-                    } else {
-                        emit_text_run(" — ", &[], out);
-                    }
+                    emit_text_run(" — ", &[], out);
                 } else if state.latex_faithful {
                     out.push_str("<w:r><w:tab/></w:r>");
                 } else {
@@ -622,6 +825,8 @@ fn emit_block(
             label,
             caption,
             booktabs,
+            long_table,
+            full_width,
             rows,
             ..
         } => {
@@ -632,6 +837,8 @@ fn emit_block(
                 label.as_deref(),
                 caption.as_deref(),
                 *booktabs,
+                *long_table,
+                *full_width,
                 rows,
                 out,
             );
@@ -757,68 +964,112 @@ fn emit_block(
     }
 }
 
+struct TocPreviewEntry {
+    level: u8,
+    number: String,
+    title: String,
+    page: Option<u32>,
+    bold: bool,
+    dot_leader: bool,
+}
+
 /// Emite um campo nativo do Microsoft Word para `\tableofcontents` (`TOC`),
-/// `\listoffigures` (`TOC \c "Figure"`) ou `\listoftables` (`TOC \c "Table"`).
+/// `\listoffigures` (`TOC \c "Figure"`) ou `\listoftables` (`TOC \c "Table"`),
+/// com prévia formatada em parágrafos (números de página do `.aux` e pontilhado)
+/// fiel ao PDF do LaTeX já na abertura — sem exigir atualização manual imediata.
 fn emit_generated_list_block(
     state: &EmitState<'_>,
     kind: GeneratedListKind,
     title_override: Option<&str>,
     out: &mut String,
 ) {
-    let (default_title, field_instr, preview_lines) = match kind {
+    let (default_title, field_instr, entries) = match kind {
         GeneratedListKind::TableOfContents => (
             state.contents_label.as_str(),
             r#" TOC \o "1-3" \h \z \u "#,
-            collect_toc_preview_lines(state.doc),
+            collect_toc_preview_entries(state.doc, state.is_report_class),
         ),
         GeneratedListKind::ListOfFigures => (
             state.list_figures_label.as_str(),
             r#" TOC \h \z \c "Figure" "#,
-            collect_caption_preview_lines(state.doc, true, &state.figure_label),
+            collect_caption_preview_entries(state.doc, true),
         ),
         GeneratedListKind::ListOfTables => (
             state.list_tables_label.as_str(),
             r#" TOC \h \z \c "Table" "#,
-            collect_caption_preview_lines(state.doc, false, &state.table_label),
+            collect_caption_preview_entries(state.doc, false),
         ),
     };
 
     let heading_title = title_override.unwrap_or(default_title);
 
-    // `outlineLvl = 9` exclui o título do próprio Sumário/LOF/LOT da lista gerada pelo Word
+    // Estilo dedicado `TOCHeading` (sem `outlineLvl`): garante que `Contents` / `List of Tables`
+    // nunca sejam incluídos dentro do próprio TOC nem capturados por `STYLEREF 1`.
     out.push_str(
-        r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:outlineLvl w:val="9"/><w:ind w:left="0" w:hanging="0"/></w:pPr>"#,
+        r#"<w:p><w:pPr><w:pStyle w:val="TOCHeading"/><w:ind w:left="0" w:hanging="0"/></w:pPr>"#,
     );
     emit_text_run(heading_title, &[], out);
     out.push_str("</w:p>\n");
 
-    out.push_str(
-        r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:ind w:firstLine="0"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve">"#,
-    );
-    out.push_str(&xml_escape(field_instr));
-    out.push_str(r#"</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#);
-
-    if preview_lines.is_empty() {
+    if entries.is_empty() {
+        out.push_str(
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:ind w:firstLine="0"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">"#,
+        );
+        out.push_str(&xml_escape(field_instr));
+        out.push_str(r#"</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#);
         emit_text_run(
             "Atualize os campos no Word (Selecionar Tudo + F9).",
             &[TextMark::Italic],
             out,
         );
-    } else {
-        for (idx, line) in preview_lines.iter().enumerate() {
-            if idx > 0 {
-                out.push_str("<w:r><w:br/></w:r>");
-            }
-            emit_text_run(line, &[], out);
-        }
+        out.push_str(r#"<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#);
+        out.push('\n');
+        return;
     }
 
-    out.push_str(r#"<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#);
-    out.push('\n');
+    let right_pos = state.content_width_twips;
+    let total = entries.len();
+    for (idx, entry) in entries.iter().enumerate() {
+        let (left_ind, title_tab, before_sp, after_sp) = match entry.level {
+            1 => (0u32, 360u32, if idx == 0 { 0u32 } else { 200u32 }, 40u32),
+            2 => (360u32, 920u32, 30u32, 40u32),
+            _ => (720u32, 1360u32, 20u32, 30u32),
+        };
+        let leader_attr = if entry.dot_leader {
+            r#" w:leader="dot""#
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="left"/><w:ind w:left="{left_ind}" w:firstLine="0"/><w:tabs><w:tab w:val="left" w:pos="{title_tab}"/><w:tab w:val="right"{leader_attr} w:pos="{right_pos}"/></w:tabs><w:spacing w:before="{before_sp}" w:after="{after_sp}"/></w:pPr>"#
+        ));
+
+        if idx == 0 {
+            out.push_str(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">"#);
+            out.push_str(&xml_escape(field_instr));
+            out.push_str(r#"</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#);
+        }
+
+        let marks: &[TextMark] = if entry.bold { &[TextMark::Bold] } else { &[] };
+        if !entry.number.is_empty() {
+            emit_text_run(&entry.number, marks, out);
+            out.push_str("<w:r><w:tab/></w:r>");
+        }
+        emit_text_run(&entry.title, marks, out);
+        if let Some(pg) = entry.page {
+            out.push_str("<w:r><w:tab/></w:r>");
+            emit_text_run(&pg.to_string(), marks, out);
+        }
+
+        if idx + 1 == total {
+            out.push_str(r#"<w:r><w:fldChar w:fldCharType="end"/></w:r>"#);
+        }
+        out.push_str("</w:p>\n");
+    }
 }
 
-fn collect_toc_preview_lines(doc: &Document) -> Vec<String> {
-    let mut lines = Vec::new();
+fn collect_toc_preview_entries(doc: &Document, is_report_class: bool) -> Vec<TocPreviewEntry> {
+    let mut entries = Vec::new();
     for block in &doc.blocks {
         if let Block::Heading {
             level,
@@ -833,24 +1084,31 @@ fn collect_toc_preview_lines(doc: &Document) -> Vec<String> {
             if text.is_empty() {
                 continue;
             }
-            let indent = "  ".repeat(level.saturating_sub(1) as usize);
-            let num = if *numbered {
-                label
-                    .as_deref()
-                    .and_then(|l| doc.labels.get(l))
-                    .map(|e| format!("{} ", e.resolved_number))
+            let lbl_entry = label.as_deref().and_then(|l| doc.labels.get(l));
+            let number = if *numbered {
+                lbl_entry
+                    .map(|e| e.resolved_number.clone())
                     .unwrap_or_default()
             } else {
                 String::new()
             };
-            lines.push(format!("{indent}{num}{text}"));
+            let page = lbl_entry.and_then(|e| e.resolved_page);
+            let is_top_bold = *level == 1;
+            entries.push(TocPreviewEntry {
+                level: *level,
+                number,
+                title: text,
+                page,
+                bold: is_top_bold,
+                dot_leader: !(is_report_class && *level == 1),
+            });
         }
     }
-    lines
+    entries
 }
 
-fn collect_caption_preview_lines(doc: &Document, figures: bool, prefix: &str) -> Vec<String> {
-    let mut lines = Vec::new();
+fn collect_caption_preview_entries(doc: &Document, figures: bool) -> Vec<TocPreviewEntry> {
+    let mut entries = Vec::new();
     let mut seq = 0usize;
     for block in &doc.blocks {
         let cap_and_label = match block {
@@ -864,14 +1122,22 @@ fn collect_caption_preview_lines(doc: &Document, figures: bool, prefix: &str) ->
             if text.is_empty() {
                 continue;
             }
-            let num = label
-                .and_then(|l| doc.labels.get(l))
+            let lbl_entry = label.and_then(|l| doc.labels.get(l));
+            let number = lbl_entry
                 .map(|e| e.resolved_number.clone())
                 .unwrap_or_else(|| seq.to_string());
-            lines.push(format!("{prefix} {num}: {text}"));
+            let page = lbl_entry.and_then(|e| e.resolved_page);
+            entries.push(TocPreviewEntry {
+                level: 2,
+                number,
+                title: text,
+                page,
+                bold: false,
+                dot_leader: true,
+            });
         }
     }
-    lines
+    entries
 }
 
 fn flatten_inlines_plain(inlines: &[Inline]) -> String {
@@ -920,6 +1186,74 @@ fn inject_header_reference_into_sect_pr(sect_pr: &str, header_rel_id: &str) -> S
     } else {
         sect_pr.to_string()
     }
+}
+
+/// Constrói um `<w:sectPr>` em ordem estrita ECMA-376 preservando `<w:pgSz>`, `<w:pgMar>` e `<w:cols>`
+/// do template base, aplicando referências de cabeçalho/rodapé (`default`/`first`), `nextPage`,
+/// reinício de numeração (`pgNumType`), centralização vertical (`vAlign`) e `titlePg`.
+fn build_custom_sect_pr(base_sect_pr: &str, opts: &SectionOpts) -> String {
+    let extract_tag = |tag_prefix: &str| -> Option<String> {
+        let start = base_sect_pr.find(tag_prefix)?;
+        let rest = &base_sect_pr[start..];
+        let end = rest.find("/>")? + 2;
+        Some(rest[..end].to_string())
+    };
+    let pg_sz = extract_tag("<w:pgSz")
+        .unwrap_or_else(|| r#"<w:pgSz w:w="11906" w:h="16838"/>"#.to_string());
+    let pg_mar = extract_tag("<w:pgMar").unwrap_or_else(|| {
+        r#"<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>"#
+            .to_string()
+    });
+    let cols = extract_tag("<w:cols");
+
+    let mut out = String::from("  <w:sectPr>\n");
+    if let Some(rid) = opts.header_default.as_deref() {
+        out.push_str(&format!(
+            "    <w:headerReference w:type=\"default\" r:id=\"{}\"/>\n",
+            xml_escape(rid)
+        ));
+    }
+    if opts.title_pg
+        && let Some(rid) = opts.header_first.as_deref()
+    {
+        out.push_str(&format!(
+            "    <w:headerReference w:type=\"first\" r:id=\"{}\"/>\n",
+            xml_escape(rid)
+        ));
+    }
+    if let Some(rid) = opts.footer_default.as_deref() {
+        out.push_str(&format!(
+            "    <w:footerReference w:type=\"default\" r:id=\"{}\"/>\n",
+            xml_escape(rid)
+        ));
+    }
+    if opts.title_pg
+        && let Some(rid) = opts.footer_first.as_deref()
+    {
+        out.push_str(&format!(
+            "    <w:footerReference w:type=\"first\" r:id=\"{}\"/>\n",
+            xml_escape(rid)
+        ));
+    }
+    if opts.next_page {
+        out.push_str("    <w:type w:val=\"nextPage\"/>\n");
+    }
+    out.push_str(&format!("    {pg_sz}\n"));
+    out.push_str(&format!("    {pg_mar}\n"));
+    if let Some(start) = opts.page_num_start {
+        out.push_str(&format!("    <w:pgNumType w:start=\"{start}\"/>\n"));
+    }
+    if let Some(c) = cols {
+        out.push_str(&format!("    {c}\n"));
+    }
+    if opts.v_align_center {
+        out.push_str("    <w:vAlign w:val=\"center\"/>\n");
+    }
+    if opts.title_pg {
+        out.push_str("    <w:titlePg/>\n");
+    }
+    out.push_str("  </w:sectPr>\n");
+    out
 }
 
 /// Emite uma figura em DrawingML com `asvg:svgBlip` (vetor SVG) + fallback PNG 2x obrigatório,
@@ -1014,6 +1348,7 @@ fn emit_figure_block(
             &[Inline::Text {
                 text: format!("[Imagem ausente: {}]", assets.fallback_png_path),
                 marks: vec![TextMark::Italic],
+                color: None,
             }],
             out,
         );
@@ -1438,11 +1773,14 @@ fn emit_numbered_equation_table(
     out.push_str("</w:p></w:tc></w:tr></w:tbl>\n");
 }
 
+#[allow(clippy::too_many_arguments)]
 fn emit_table_block(
     state: &mut EmitState<'_>,
     label: Option<&str>,
     caption: Option<&[Inline]>,
     booktabs: bool,
+    long_table: bool,
+    full_width: bool,
     rows: &[tex2docx_ir::TableRow],
     out: &mut String,
 ) {
@@ -1467,6 +1805,15 @@ fn emit_table_block(
             emit_inlines(state, cap, out);
         }
         out.push_str("</w:p>\n");
+        if state.latex_faithful && long_table {
+            // No pacote `longtable`, `\caption{...} \\` introduz uma folga vertical adicional
+            // (~11pt) acima do `\toprule` em relação ao `\begin{table}` padrão. Usamos parágrafo
+            // espaçador exato com `keepNext` (100% determinístico no Word antes de `<w:tbl>`).
+            out.push_str(
+                r#"<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="220" w:lineRule="exact"/></w:pPr></w:p>
+"#,
+            );
+        }
     }
 
     // Calcula largura máxima considerando células mescladas verticalmente (grade 2D)
@@ -1501,16 +1848,19 @@ fn emit_table_block(
         }
     }
 
-    let max_cols = grid_cols.max(1) as u32;
+    let max_cols = grid_cols.max(1);
     let table_w = state.content_width_twips;
-    let col_w = table_w / max_cols;
-    let use_autofit = state.latex_faithful && booktabs;
+    let use_autofit = state.latex_faithful && booktabs && !full_width;
+    let col_widths =
+        compute_proportional_col_widths(rows, max_cols, table_w, state.body_font_size_hp);
 
     out.push_str("<w:tbl><w:tblPr>");
     if use_autofit {
         out.push_str(r#"<w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="autofit"/>"#);
     } else {
-        out.push_str(&format!(r#"<w:tblW w:w="{table_w}" w:type="dxa"/>"#));
+        out.push_str(&format!(
+            r#"<w:tblW w:w="{table_w}" w:type="dxa"/><w:tblLayout w:type="fixed"/>"#
+        ));
     }
     out.push_str(r#"<w:jc w:val="center"/>"#);
     if booktabs {
@@ -1536,35 +1886,90 @@ fn emit_table_block(
     </w:tblBorders>"#,
         );
     }
-    out.push_str(
+    let (cell_mar_top, cell_mar_bottom) = if state.latex_faithful && booktabs {
+        (0u32, 0u32)
+    } else {
+        (20u32, 20u32)
+    };
+    out.push_str(&format!(
         r#"<w:tblCellMar>
-      <w:top w:w="20" w:type="dxa"/>
+      <w:top w:w="{cell_mar_top}" w:type="dxa"/>
       <w:left w:w="120" w:type="dxa"/>
-      <w:bottom w:w="20" w:type="dxa"/>
+      <w:bottom w:w="{cell_mar_bottom}" w:type="dxa"/>
       <w:right w:w="120" w:type="dxa"/>
-    </w:tblCellMar></w:tblPr><w:tblGrid>"#,
-    );
-    for _ in 0..max_cols {
-        out.push_str(&format!(r#"<w:gridCol w:w="{col_w}"/>"#));
+    </w:tblCellMar></w:tblPr><w:tblGrid>"#
+    ));
+    for w in &col_widths {
+        out.push_str(&format!(r#"<w:gridCol w:w="{w}"/>"#));
     }
     out.push_str("</w:tblGrid>");
 
-    // Grade de ocupação 2D para emitir `<w:vMerge/>` de continuação exata nas linhas cobertas por `rowspan > 1`
-    let mut vmerge_remaining: Vec<u32> = vec![0; max_cols as usize];
-    let mut vmerge_colspan: Vec<u32> = vec![1; max_cols as usize];
+    let span_width = |start_col: usize, span: u32| -> u32 {
+        let end = (start_col + span as usize).min(col_widths.len());
+        col_widths[start_col..end]
+            .iter()
+            .copied()
+            .sum::<u32>()
+            .max(360)
+    };
 
-    for row in rows {
+    // Grade de ocupação 2D para emitir `<w:vMerge/>` de continuação exata nas linhas cobertas por `rowspan > 1`
+    let mut vmerge_remaining: Vec<u32> = vec![0; max_cols];
+    let mut vmerge_colspan: Vec<u32> = vec![1; max_cols];
+    let total_rows = rows.len();
+
+    for (row_idx, row) in rows.iter().enumerate() {
+        let prev_was_header = row_idx > 0 && rows[row_idx - 1].is_header;
+        let is_last_row = row_idx + 1 == total_rows;
+        let row_tc_mar = if state.latex_faithful && booktabs {
+            let top = if row.is_header {
+                30
+            } else if prev_was_header {
+                35
+            } else {
+                0
+            };
+            let bottom = if row.is_header {
+                30
+            } else if is_last_row {
+                35
+            } else {
+                0
+            };
+            if top > 0 || bottom > 0 {
+                let mut m = String::from("<w:tcMar>");
+                if top > 0 {
+                    m.push_str(&format!(r#"<w:top w:w="{top}" w:type="dxa"/>"#));
+                }
+                if bottom > 0 {
+                    m.push_str(&format!(r#"<w:bottom w:w="{bottom}" w:type="dxa"/>"#));
+                }
+                m.push_str("</w:tcMar>");
+                Some(m)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         out.push_str("<w:tr>");
-        if row.is_header {
-            out.push_str("<w:trPr><w:tblHeader/></w:trPr>");
+        if row.is_header || long_table {
+            out.push_str("<w:trPr>");
+            if long_table {
+                out.push_str("<w:cantSplit/>");
+            }
+            if row.is_header {
+                out.push_str("<w:tblHeader/>");
+            }
+            out.push_str("</w:trPr>");
         }
         let mut col_idx: usize = 0;
         let mut cell_iter = row.cells.iter().peekable();
 
-        while col_idx < max_cols as usize {
+        while col_idx < max_cols {
             if vmerge_remaining[col_idx] > 0 {
                 let span = vmerge_colspan[col_idx].max(1);
-                let cell_w = col_w * span;
+                let cell_w = span_width(col_idx, span);
                 out.push_str("<w:tc><w:tcPr>");
                 if use_autofit {
                     out.push_str(r#"<w:tcW w:w="0" w:type="auto"/>"#);
@@ -1574,7 +1979,14 @@ fn emit_table_block(
                 if span > 1 {
                     out.push_str(&format!(r#"<w:gridSpan w:val="{span}"/>"#));
                 }
-                out.push_str("<w:vMerge/><w:vAlign w:val=\"center\"/>");
+                out.push_str("<w:vMerge/>");
+                if let Some(hex) = row.shading_hex.as_deref() {
+                    out.push_str(&format!(
+                        r#"<w:shd w:val="clear" w:color="auto" w:fill="{}"/>"#,
+                        xml_escape(hex)
+                    ));
+                }
+                out.push_str("<w:vAlign w:val=\"center\"/>");
                 out.push_str("</w:tcPr><w:p/></w:tc>");
 
                 for offset in 0..span as usize {
@@ -1588,20 +2000,25 @@ fn emit_table_block(
             }
 
             let Some(cell) = cell_iter.next() else {
+                let cell_w = span_width(col_idx, 1);
+                out.push_str("<w:tc><w:tcPr>");
                 if use_autofit {
-                    out.push_str(
-                        r#"<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr><w:p/></w:tc>"#,
-                    );
+                    out.push_str(r#"<w:tcW w:w="0" w:type="auto"/>"#);
                 } else {
+                    out.push_str(&format!(r#"<w:tcW w:w="{cell_w}" w:type="dxa"/>"#));
+                }
+                if let Some(hex) = row.shading_hex.as_deref() {
                     out.push_str(&format!(
-                        r#"<w:tc><w:tcPr><w:tcW w:w="{col_w}" w:type="dxa"/></w:tcPr><w:p/></w:tc>"#
+                        r#"<w:shd w:val="clear" w:color="auto" w:fill="{}"/>"#,
+                        xml_escape(hex)
                     ));
                 }
+                out.push_str("</w:tcPr><w:p/></w:tc>");
                 col_idx += 1;
                 continue;
             };
 
-            let cell_w = col_w * cell.colspan;
+            let cell_w = span_width(col_idx, cell.colspan);
             out.push_str("<w:tc><w:tcPr>");
             if use_autofit {
                 out.push_str(r#"<w:tcW w:w="0" w:type="auto"/>"#);
@@ -1625,7 +2042,20 @@ fn emit_table_block(
                     r#"<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>"#,
                 );
             }
-            out.push_str(r#"<w:vAlign w:val="center"/>"#);
+            if let Some(hex) = cell.shading_hex.as_deref().or(row.shading_hex.as_deref()) {
+                out.push_str(&format!(
+                    r#"<w:shd w:val="clear" w:color="auto" w:fill="{}"/>"#,
+                    xml_escape(hex)
+                ));
+            }
+            if let Some(ref tc_mar) = row_tc_mar {
+                out.push_str(tc_mar);
+            }
+            if state.latex_faithful && cell.rowspan == 1 {
+                out.push_str(r#"<w:vAlign w:val="top"/>"#);
+            } else {
+                out.push_str(r#"<w:vAlign w:val="center"/>"#);
+            }
             out.push_str("</w:tcPr>");
 
             if cell.blocks.is_empty() {
@@ -1638,7 +2068,7 @@ fn emit_table_block(
                             content
                                 .iter()
                                 .map(|inl| match inl {
-                                    Inline::Text { text, marks } => {
+                                    Inline::Text { text, marks, color } => {
                                         let mut m = marks.clone();
                                         if !m.contains(&TextMark::Bold) {
                                             m.push(TextMark::Bold);
@@ -1646,6 +2076,7 @@ fn emit_table_block(
                                         Inline::Text {
                                             text: text.clone(),
                                             marks: m,
+                                            color: color.clone(),
                                         }
                                     }
                                     other => other.clone(),
@@ -1670,8 +2101,118 @@ fn emit_table_block(
     state.last_block_was_float = true;
 }
 
-/// Parágrafo dedicado para células de tabela: zera recuo de primeira linha (`firstLine="0"`)
-/// e usa espaçamento compacto fiel ao `booktabs` do LaTeX (zero padding extra).
+/// Calcula larguras proporcionais de coluna (em twips) ponderadas pelo conteúdo real de cada coluna,
+/// espelhando o comportamento do `tabularx`: colunas curtas (`l`/`r`/`c`) recebem largura real
+/// suficiente para caber em uma única linha sem quebrar palavras (`Código`, `Planejado`, `Concluído`),
+/// e colunas descritivas longas (`X`) absorvem o restante de `\textwidth`.
+fn compute_proportional_col_widths(
+    rows: &[tex2docx_ir::TableRow],
+    max_cols: usize,
+    table_w: u32,
+    body_font_size_hp: u32,
+) -> Vec<u32> {
+    if max_cols <= 1 {
+        return vec![table_w.max(360)];
+    }
+
+    let mut max_chars = vec![4usize; max_cols];
+    for row in rows {
+        let mut col = 0usize;
+        for cell in &row.cells {
+            if cell.colspan == 1 && col < max_cols {
+                let len: usize = cell
+                    .blocks
+                    .iter()
+                    .map(|b| match b {
+                        Block::Paragraph { content, .. } => {
+                            flatten_inlines_plain(content).chars().count()
+                        }
+                        _ => 0,
+                    })
+                    .max()
+                    .unwrap_or(0);
+                max_chars[col] = max_chars[col].max(len);
+            }
+            col += cell.colspan as usize;
+        }
+    }
+
+    // Largura aproximada por caractere em twips (~5.5 * half_points => ~132 twips em 12pt) + margem interna (240) + folga (80)
+    let char_tw = (f64::from(body_font_size_hp) * 5.5).round().max(80.0);
+    let cell_pad_tw = 320.0;
+    let min_col = (table_w / (max_cols as u32 * 3)).clamp(480, 960);
+
+    // Identifica colunas curtas (estilo `l`/`r`/`c`) vs. colunas expansíveis (estilo `X` do `tabularx`)
+    let max_overall = max_chars.iter().copied().max().unwrap_or(4);
+    let is_short: Vec<bool> = max_chars
+        .iter()
+        .map(|&c| c <= 20 && max_overall > c.saturating_mul(2))
+        .collect();
+    let has_short = is_short.iter().any(|&s| s);
+    let has_wide = is_short.iter().any(|&s| !s);
+
+    let mut widths = vec![min_col; max_cols];
+    if has_short && has_wide {
+        let mut short_total = 0u32;
+        for (i, &short) in is_short.iter().enumerate() {
+            if short {
+                let needed = ((max_chars[i] as f64) * char_tw + cell_pad_tw).round() as u32;
+                widths[i] = needed.max(min_col);
+                short_total += widths[i];
+            }
+        }
+        // Garante que colunas curtas nunca consumam mais de 60% da largura total
+        let max_short_budget = (table_w * 3) / 5;
+        if short_total > max_short_budget && short_total > 0 {
+            let scale = f64::from(max_short_budget) / f64::from(short_total);
+            short_total = 0;
+            for (i, &short) in is_short.iter().enumerate() {
+                if short {
+                    widths[i] = ((f64::from(widths[i]) * scale).round() as u32).max(min_col);
+                    short_total += widths[i];
+                }
+            }
+        }
+        let rem = table_w.saturating_sub(short_total);
+        let wide_weight_sum: f64 = is_short
+            .iter()
+            .enumerate()
+            .filter(|&(_, &s)| !s)
+            .map(|(i, _)| (max_chars[i].max(8)) as f64)
+            .sum::<f64>()
+            .max(1.0);
+        for (i, &short) in is_short.iter().enumerate() {
+            if !short {
+                let w = ((f64::from(rem) * (max_chars[i].max(8) as f64) / wide_weight_sum).round()
+                    as u32)
+                    .max(min_col);
+                widths[i] = w;
+            }
+        }
+    } else {
+        let weights: Vec<f64> = max_chars.iter().map(|&c| (c.min(64) + 3) as f64).collect();
+        let total_w: f64 = weights.iter().sum::<f64>().max(1.0);
+        for (i, &w) in weights.iter().enumerate() {
+            widths[i] = ((f64::from(table_w) * w / total_w).round() as u32).max(min_col);
+        }
+    }
+
+    // Ajusta eventual diferença de arredondamento na coluna mais larga para que `sum == table_w`
+    let sum: u32 = widths.iter().sum();
+    if let Some((widest_idx, _)) = widths.iter().enumerate().max_by_key(|&(_, w)| *w) {
+        if sum > table_w {
+            let excess = sum - table_w;
+            widths[widest_idx] = widths[widest_idx].saturating_sub(excess).max(min_col);
+        } else if sum < table_w {
+            widths[widest_idx] += table_w - sum;
+        }
+    }
+    widths
+}
+
+/// Parágrafo dedicado para células de tabela: zera recuo de primeira linha (`firstLine="0"`),
+/// suprime hifenização automática dentro de células (como o LaTeX em colunas `l`/`r`/`c`)
+/// e usa espaçamento compacto fiel ao `booktabs` do LaTeX.
 fn emit_table_cell_paragraph(
     state: &mut EmitState<'_>,
     align: TextAlign,
@@ -1684,12 +2225,13 @@ fn emit_table_cell_paragraph(
         TextAlign::Right => "right",
     };
     if state.latex_faithful {
+        let cell_line_tw = ((f64::from(state.body_font_size_hp) * 10.0) * 1.204).round() as u32;
         out.push_str(&format!(
-            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="{jc}"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="289" w:lineRule="atLeast"/></w:pPr>"#
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:suppressAutoHyphens/><w:spacing w:before="0" w:after="0" w:line="{cell_line_tw}" w:lineRule="exact"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="{jc}"/></w:pPr>"#
         ));
     } else {
         out.push_str(&format!(
-            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="{jc}"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>"#
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:suppressAutoHyphens/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="{jc}"/></w:pPr>"#
         ));
     }
     emit_inlines(state, inlines, out);
@@ -1740,7 +2282,7 @@ fn emit_simple_paragraph(
 fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String) {
     for inl in inlines {
         match inl {
-            Inline::Text { text, marks } => {
+            Inline::Text { text, marks, color } => {
                 if text.contains('\n') {
                     for (idx, part) in text.split('\n').enumerate() {
                         if idx > 0 {
@@ -1750,6 +2292,7 @@ fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String)
                             emit_text_run_styled(
                                 part,
                                 marks,
+                                color.as_deref(),
                                 &state.mono_font,
                                 &state.math_font,
                                 out,
@@ -1757,7 +2300,14 @@ fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String)
                         }
                     }
                 } else if !text.is_empty() {
-                    emit_text_run_styled(text, marks, &state.mono_font, &state.math_font, out);
+                    emit_text_run_styled(
+                        text,
+                        marks,
+                        color.as_deref(),
+                        &state.mono_font,
+                        &state.math_font,
+                        out,
+                    );
                 }
             }
             Inline::MathInline { latex, .. } => {
@@ -1797,9 +2347,9 @@ fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String)
                 out.push_str(&format!(r#"<w:hyperlink r:id="{rid}" w:history="1">"#));
                 for child in content {
                     match child {
-                        Inline::Text { text, marks } => {
+                        Inline::Text { text, marks, color } => {
                             out.push_str("<w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/>");
-                            emit_mark_rpr(marks, &state.mono_font, out);
+                            emit_mark_rpr(marks, color.as_deref(), &state.mono_font, out);
                             out.push_str(r#"</w:rPr><w:t xml:space="preserve">"#);
                             out.push_str(&xml_escape(text));
                             out.push_str("</w:t></w:r>");
@@ -1820,6 +2370,9 @@ fn emit_inlines(state: &mut EmitState<'_>, inlines: &[Inline], out: &mut String)
 }
 
 /// Emite um campo `SEQ <seq_name> \* ARABIC` envolvido em `<w:bookmarkStart>/<w:bookmarkEnd>`.
+/// Em classes com capítulos (`report`/`book`) cujo número resolvido tem formato `C.N` (ex.: `1.1`, `2.1`),
+/// preserva o prefixo `C.` e usa `\s 1` para reiniciar a sequência a cada `Heading1`, garantindo que
+/// `F9` no Microsoft Word nunca perca a numeração composta (`1.1`, `2.1`).
 fn emit_bookmarked_seq_field(
     state: &mut EmitState<'_>,
     label: Option<&str>,
@@ -1841,12 +2394,27 @@ fn emit_bookmarked_seq_field(
     }
 
     let marks: &[TextMark] = if bold { &[TextMark::Bold] } else { &[] };
-    emit_complex_field(
-        &format!(" SEQ {seq_name} \\* ARABIC "),
-        cached_value,
-        marks,
-        out,
-    );
+    if state.is_report_class
+        && let Some((prefix, seq_num)) = cached_value.rsplit_once('.')
+        && !prefix.is_empty()
+        && !seq_num.is_empty()
+        && seq_num.chars().all(|c| c.is_ascii_digit())
+    {
+        emit_text_run(&format!("{prefix}."), marks, out);
+        emit_complex_field(
+            &format!(" SEQ {seq_name} \\* ARABIC \\s 1 "),
+            seq_num,
+            marks,
+            out,
+        );
+    } else {
+        emit_complex_field(
+            &format!(" SEQ {seq_name} \\* ARABIC "),
+            cached_value,
+            marks,
+            out,
+        );
+    }
 
     if let Some((id, _)) = bm {
         out.push_str(&format!(r#"<w:bookmarkEnd w:id="{id}"/>"#));
@@ -1906,7 +2474,7 @@ fn emit_complex_field(instr: &str, cached_value: &str, marks: &[TextMark], out: 
         String::new()
     } else {
         let mut s = String::from("<w:rPr>");
-        emit_mark_rpr(marks, "Courier New", &mut s);
+        emit_mark_rpr(marks, None, "Courier New", &mut s);
         s.push_str("</w:rPr>");
         s
     };
@@ -1926,12 +2494,13 @@ fn emit_complex_field(instr: &str, cached_value: &str, marks: &[TextMark], out: 
 }
 
 fn emit_text_run(text: &str, marks: &[TextMark], out: &mut String) {
-    emit_text_run_styled(text, marks, "Courier New", "Cambria Math", out);
+    emit_text_run_styled(text, marks, None, "Courier New", "Cambria Math", out);
 }
 
 fn emit_text_run_styled(
     text: &str,
     marks: &[TextMark],
+    color_hex: Option<&str>,
     mono_font: &str,
     math_font: &str,
     out: &mut String,
@@ -1942,7 +2511,7 @@ fn emit_text_run_styled(
         let mut segments = text.split('\u{25FB}').peekable();
         while let Some(seg) = segments.next() {
             if !seg.is_empty() {
-                emit_plain_text_run(seg, marks, mono_font, out);
+                emit_plain_text_run(seg, marks, color_hex, mono_font, out);
             }
             if segments.peek().is_some() {
                 out.push_str(&format!(
@@ -1952,10 +2521,16 @@ fn emit_text_run_styled(
         }
         return;
     }
-    emit_plain_text_run(text, marks, mono_font, out);
+    emit_plain_text_run(text, marks, color_hex, mono_font, out);
 }
 
-fn emit_plain_text_run(text: &str, marks: &[TextMark], mono_font: &str, out: &mut String) {
+fn emit_plain_text_run(
+    text: &str,
+    marks: &[TextMark],
+    color_hex: Option<&str>,
+    mono_font: &str,
+    out: &mut String,
+) {
     // Em parágrafos justificados no Word, U+00A0 (vindo do `~` do LaTeX) não estica como no TeX,
     // deixando `Conforme (1)` colado e esticando exageradamente `(1)   e (2)`. Normalizamos para
     // espaço comum em prosa (preservando código `\texttt`).
@@ -1967,9 +2542,9 @@ fn emit_plain_text_run(text: &str, marks: &[TextMark], mono_font: &str, out: &mu
         text
     };
     out.push_str("<w:r>");
-    if !marks.is_empty() {
+    if !marks.is_empty() || color_hex.is_some() {
         out.push_str("<w:rPr>");
-        emit_mark_rpr(marks, mono_font, out);
+        emit_mark_rpr(marks, color_hex, mono_font, out);
         out.push_str("</w:rPr>");
     }
     out.push_str(r#"<w:t xml:space="preserve">"#);
@@ -1977,7 +2552,7 @@ fn emit_plain_text_run(text: &str, marks: &[TextMark], mono_font: &str, out: &mu
     out.push_str("</w:t></w:r>");
 }
 
-fn emit_mark_rpr(marks: &[TextMark], mono_font: &str, out: &mut String) {
+fn emit_mark_rpr(marks: &[TextMark], color_hex: Option<&str>, mono_font: &str, out: &mut String) {
     for mark in marks {
         match mark {
             TextMark::Bold => out.push_str("<w:b/>"),
@@ -1993,5 +2568,8 @@ fn emit_mark_rpr(marks: &[TextMark], mono_font: &str, out: &mut String) {
             TextMark::Subscript => out.push_str(r#"<w:vertAlign w:val="subscript"/>"#),
             TextMark::Smallcaps => out.push_str("<w:smallCaps/>"),
         }
+    }
+    if let Some(hex) = color_hex {
+        out.push_str(&format!(r#"<w:color w:val="{}"/>"#, xml_escape(hex)));
     }
 }
