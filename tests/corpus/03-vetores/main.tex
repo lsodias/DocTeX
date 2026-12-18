@@ -1,0 +1,36 @@
+\documentclass[a4paper]{article}
+\usepackage{graphicx,tikz,pgfplots}
+\pgfplotsset{compat=1.18}
+\graphicspath{{figuras/}}
+\title{Calibração de um sensor de pressão}
+\author{Equipe de Instrumentação}
+\date{Abril de 2026}
+\begin{document}
+\maketitle
+\section{Ensaio de bancada}\label{sec:bancada}
+A Figura~\ref{fig:montagem} identifica os três componentes do ensaio.
+A fonte fornece pressões de zero a quatro bar em passos de um bar.
+Em cada patamar, aguardamos dez segundos antes de ler a tensão.
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.65\textwidth]{bancada.pdf}
+\caption{Caminho do sinal da fonte ao registrador.}\label{fig:montagem}
+\end{figure}
+
+\section{Curva de resposta}
+A Figura~\ref{fig:resposta} reúne as leituras da Seção~\ref{sec:bancada}.
+O ganho calculado pelos extremos é de um volt por bar. O maior desvio
+em relação à reta ocorre a dois bar, com excesso de 0,04 V.
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.72\textwidth,height=5cm,xlabel={Pressão (bar)},ylabel={Tensão (V)},grid=major]
+\addplot[blue,thick,mark=*] coordinates {(0,0.50) (1,1.51) (2,2.54) (3,3.49) (4,4.50)};
+\addplot[black,dashed] coordinates {(0,0.5) (4,4.5)};
+\end{axis}
+\end{tikzpicture}
+\caption{Leituras em azul e reta de referência tracejada.}\label{fig:resposta}
+\end{figure}
+A tolerância de 0,05 V foi respeitada nos cinco pontos. Um segundo
+ensaio com pressão decrescente é necessário para estimar a histerese.
+\end{document}

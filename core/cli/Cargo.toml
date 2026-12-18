@@ -19,3 +19,8 @@ serde_json.workspace = true
 
 [dev-dependencies]
 zip.workspace = true
+roxmltree = "0.20"
+
+[[test]]
+name = "corpus_regression"
+path = "../../tests/validators/corpus_regression.rs"
