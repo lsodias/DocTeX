@@ -543,3 +543,125 @@ Dado $\vec{x} \in \R^n$ com norma $\norm{\vec{x}}$, resolvemos:
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn cli_compile_report_class_with_chapters_toc_pagebreak_and_fancyhdr() {
+    let tmp_dir =
+        std::env::temp_dir().join(format!("tex2docx-cli-report-e2e-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+
+    let tex_path = tmp_dir.join("main.tex");
+    let out_docx = tmp_dir.join("report.docx");
+    let report_json = tmp_dir.join("report.json");
+
+    fs::write(
+        &tex_path,
+        r#"\documentclass[12pt,a4paper]{report}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Relatório Técnico DocTeX}
+\rhead{\nouppercase{\leftmark}}
+\lfoot{Confidencial}
+\rfoot{Página \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\title{Relatório Corporativo de Engenharia}
+\author{Equipe DocTeX}
+\date{2026}
+\begin{document}
+\maketitle
+\tableofcontents
+\listoffigures
+\listoftables
+\newpage
+\chapter{Visão Geral}\label{ch:visao}
+\section{Contexto}\label{sec:contexto}
+Este relatório valida recursos corporativos da classe \texttt{report}.
+\begin{table}[ht]
+\centering
+\caption{Métricas de referência.}\label{tab:metricas}
+\begin{tabular}{lr}
+\toprule
+Indicador & Valor \\
+\midrule
+Fidelidade & 100\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+\clearpage
+\chapter{Resultados}\label{ch:resultados}
+Conforme o Capítulo~\ref{ch:visao} e a Tabela~\ref{tab:metricas}.
+\end{document}
+"#,
+    )
+    .unwrap();
+
+    let output = Command::new(cli_bin())
+        .arg("compile")
+        .arg(&tex_path)
+        .arg("-o")
+        .arg(&out_docx)
+        .arg("--report")
+        .arg(&report_json)
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "tex2docx compile falhou para classe report!\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let mut archive = ZipArchive::new(File::open(&out_docx).unwrap()).unwrap();
+    let mut doc_xml = String::new();
+    let mut header_xml = String::new();
+    let mut footer_xml = String::new();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry
+            .name()
+            .expect("nome inválido no pacote DOCX")
+            .into_owned();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        if name.ends_with(".xml") || name.ends_with(".rels") {
+            assert_xml_valid(&name, &buf);
+        }
+        match name.as_str() {
+            "word/document.xml" => doc_xml = String::from_utf8(buf).unwrap(),
+            "word/header1.xml" => header_xml = String::from_utf8(buf).unwrap(),
+            "word/footer1.xml" => footer_xml = String::from_utf8(buf).unwrap(),
+            _ => {}
+        }
+    }
+
+    assert!(!header_xml.is_empty(), "header1.xml deve existir no DOCX");
+    assert!(header_xml.contains("Relatório Técnico DocTeX"));
+    assert!(header_xml.contains("STYLEREF 1"));
+    assert!(footer_xml.contains("Confidencial"));
+    assert!(footer_xml.contains(" PAGE "));
+
+    assert!(doc_xml.contains(r#"TOC \o &quot;1-3&quot; \h \z \u"#));
+    assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Figure&quot;"#));
+    assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Table&quot;"#));
+    assert!(doc_xml.contains(r#"<w:br w:type="page"/>"#));
+    assert!(doc_xml.contains("Chapter "));
+    assert!(doc_xml.contains("Visão Geral"));
+    assert!(doc_xml.contains("Resultados"));
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_json).unwrap()).unwrap();
+    assert!(
+        !report
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["severity"] == "error"),
+        "não deveria haver erros no relatório: {report}"
+    );
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}

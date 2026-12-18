@@ -59,6 +59,8 @@ const RESERVED_STRUCTURAL_COMMANDS: &[&str] = &[
     "tableofcontents",
     "listoffigures",
     "listoftables",
+    "headrulewidth",
+    "footrulewidth",
     "footnote",
     "newcommand",
     "renewcommand",

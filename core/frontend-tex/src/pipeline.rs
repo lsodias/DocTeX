@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tex2docx_graphics::{GraphicsConfig, GraphicsError, externalize_programmatic_graphics};
-use tex2docx_ir::{Block, Document, LabelEntry, ValidationError, validate_document};
+use tex2docx_ir::{
+    Block, Document, LabelEntry, LayoutMetadata, ValidationError, validate_document,
+};
 use tex2docx_tex_runner::{RunnerConfig, RunnerError, run_tex_ground_truth};
 
 static ASSET_DIR_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -188,6 +190,15 @@ pub fn compile_tex_to_ir_with_frontend<F: TexFrontend + ?Sized>(
     }
     if doc.metadata.layout.is_none() {
         doc.metadata.layout = layout;
+    }
+    if let Some(hf) = preprocessed.header_footer {
+        let target_layout = doc
+            .metadata
+            .layout
+            .get_or_insert_with(LayoutMetadata::default);
+        if target_layout.header_footer.is_none() {
+            target_layout.header_footer = Some(hf);
+        }
     }
     reconcile_floats_with_aux_pages(&mut doc);
 

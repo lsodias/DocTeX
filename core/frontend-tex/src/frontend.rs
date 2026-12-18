@@ -6,6 +6,7 @@
 
 use crate::pandoc::{find_pandoc, pandoc_ast_to_ir, run_pandoc_ast};
 use crate::pipeline::FrontendError;
+use crate::report_directives::rewrite_report_directives_for_pandoc;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tex2docx_graphics::CompiledGraphic;
@@ -68,7 +69,8 @@ impl TexFrontend for PandocFrontend {
     fn parse_to_ir(&self, input: &FrontendInput<'_>) -> Result<Document, FrontendError> {
         let pandoc_bin =
             find_pandoc(self.binary_override.as_deref()).ok_or(FrontendError::PandocNotFound)?;
-        let ast = run_pandoc_ast(&pandoc_bin, input.tex_content, input.working_dir)
+        let tex_for_pandoc = rewrite_report_directives_for_pandoc(input.tex_content);
+        let ast = run_pandoc_ast(&pandoc_bin, &tex_for_pandoc, input.working_dir)
             .map_err(FrontendError::PandocFailed)?;
 
         Ok(pandoc_ast_to_ir(

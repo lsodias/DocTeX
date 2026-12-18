@@ -5,8 +5,8 @@ use crate::template::ResolvedTemplate;
 use std::fs;
 use std::path::Path;
 use tex2docx_ir::{
-    Block, Diagnostic, DiagnosticSeverity, Document, FigureAssets, Inline, RefKind, TextAlign,
-    TextMark, make_bookmark_id,
+    Block, Diagnostic, DiagnosticSeverity, Document, FigureAssets, GeneratedListKind,
+    HeaderFooterConfig, Inline, RefKind, TextAlign, TextMark, make_bookmark_id,
 };
 use tex2docx_math_omml::{OMML_NS, WORD_NS, latex_to_omml_display, latex_to_omml_inline};
 
@@ -20,19 +20,32 @@ pub struct DocumentXmlResult {
     pub hyperlinks: Vec<(String, String)>,
     pub media_assets: Vec<MediaAsset>,
     pub footnotes: Vec<(u32, String)>,
+    pub header_rel_id: Option<String>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Serializa um `Document` IR para `word/document.xml` respeitando a geometria, tipografia e rótulos do template/TeX.
 pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> DocumentXmlResult {
     let layout = doc.metadata.layout.as_ref();
+    let is_pt = doc
+        .metadata
+        .language
+        .as_deref()
+        .is_some_and(|l| l.to_ascii_lowercase().starts_with("pt"));
+    let is_report_class = matches!(
+        doc.metadata.document_class.as_deref(),
+        Some("report" | "book" | "scrreprt" | "scrbook" | "memoir")
+    );
     let mut state = EmitState {
         doc,
         content_width_twips: template.content_width_twips,
         parindent_twips: template.parindent_twips,
         latex_faithful: template.latex_faithful,
+        is_report_class,
         suppress_next_parindent: true,
         last_block_was_float: false,
+        last_block_was_page_break: false,
+        has_emitted_content_before: false,
         abstract_label: layout
             .and_then(|l| l.abstract_name.clone())
             .unwrap_or_else(|| "Abstract".to_string()),
@@ -45,6 +58,32 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         references_label: layout
             .and_then(|l| l.references_name.clone())
             .unwrap_or_else(|| "References".to_string()),
+        chapter_label: layout
+            .and_then(|l| l.chapter_name.clone())
+            .unwrap_or_else(|| if is_pt { "Capítulo" } else { "Chapter" }.to_string()),
+        contents_label: layout
+            .and_then(|l| l.contents_name.clone())
+            .unwrap_or_else(|| if is_pt { "Sumário" } else { "Contents" }.to_string()),
+        list_figures_label: layout
+            .and_then(|l| l.list_figures_name.clone())
+            .unwrap_or_else(|| {
+                if is_pt {
+                    "Lista de Figuras"
+                } else {
+                    "List of Figures"
+                }
+                .to_string()
+            }),
+        list_tables_label: layout
+            .and_then(|l| l.list_tables_name.clone())
+            .unwrap_or_else(|| {
+                if is_pt {
+                    "Lista de Tabelas"
+                } else {
+                    "List of Tables"
+                }
+                .to_string()
+            }),
         next_bookmark_id: 1,
         next_rel_idx: 7, // rId1..rId6 reservados para styles/numbering/footnotes/settings/footer1/fontTable
         next_media_idx: 1,
@@ -58,10 +97,18 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         diagnostics: Vec::new(),
     };
 
+    let has_custom_header = layout
+        .and_then(|l| l.header_footer.as_ref())
+        .is_some_and(HeaderFooterConfig::has_header);
+
     let mut body = String::with_capacity(16 * 1024);
 
     // 1. Bloco de Metadados (Título, Subtítulo, Autores, Data, Resumo)
+    let len_before_meta = body.len();
     emit_metadata(&mut state, template, &mut body);
+    if body.len() > len_before_meta {
+        state.has_emitted_content_before = true;
+    }
 
     // 2. Blocos principais do documento (agrupa sistemas `align` consecutivos para alinhar pelo `&`
     //    e detecta páginas finais exclusivas de floats via `.aux` para centralização vertical 1:1)
@@ -176,11 +223,21 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
     }
 
     // 5. Propriedades de seção (sempre último filho direto de <w:body>)
-    if trailing_float_page_start.is_some() {
-        body.push_str(&make_centered_float_page_sect_pr(&template.sect_pr_xml));
+    let header_rel_id = if has_custom_header {
+        Some(state.alloc_rel_id())
     } else {
-        body.push_str(&template.sect_pr_xml);
-    }
+        None
+    };
+    let final_sect_pr = if trailing_float_page_start.is_some() {
+        make_centered_float_page_sect_pr(&template.sect_pr_xml)
+    } else {
+        template.sect_pr_xml.clone()
+    };
+    let final_sect_pr = match header_rel_id.as_deref() {
+        Some(rid) => inject_header_reference_into_sect_pr(&final_sect_pr, rid),
+        None => final_sect_pr,
+    };
+    body.push_str(&final_sect_pr);
 
     let document_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -196,6 +253,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         hyperlinks: state.hyperlinks,
         media_assets: state.media_assets,
         footnotes: state.footnotes,
+        header_rel_id,
         diagnostics: state.diagnostics,
     }
 }
@@ -205,12 +263,19 @@ struct EmitState<'a> {
     content_width_twips: u32,
     parindent_twips: u32,
     latex_faithful: bool,
+    is_report_class: bool,
     suppress_next_parindent: bool,
     last_block_was_float: bool,
+    last_block_was_page_break: bool,
+    has_emitted_content_before: bool,
     abstract_label: String,
     figure_label: String,
     table_label: String,
     references_label: String,
+    chapter_label: String,
+    contents_label: String,
+    list_figures_label: String,
+    list_tables_label: String,
     next_bookmark_id: u32,
     next_rel_idx: u32,
     next_media_idx: u32,
@@ -401,6 +466,7 @@ fn emit_block(
             ..
         } => {
             let style = format!("Heading{}", (*level).clamp(1, 6));
+            let is_chapter = state.is_report_class && *level == 1;
             let has_number = *numbered
                 && label
                     .as_deref()
@@ -408,10 +474,13 @@ fn emit_block(
                     .is_some();
             out.push_str("<w:p><w:pPr>");
             out.push_str(&format!(r#"<w:pStyle w:val="{style}"/>"#));
-            if state.latex_faithful && !has_number {
+            if is_chapter && state.has_emitted_content_before && !state.last_block_was_page_break {
+                out.push_str("<w:pageBreakBefore/>");
+            }
+            if state.latex_faithful && (!has_number || is_chapter) {
                 out.push_str(r#"<w:ind w:left="0" w:hanging="0"/>"#);
             }
-            if state.latex_faithful && state.last_block_was_float {
+            if state.latex_faithful && state.last_block_was_float && !is_chapter {
                 // Em Word, `after` da figura e `before` da seção colapsam (`max`);
                 // no LaTeX, `\intextsep` + espaço de `\section` somam ~56.5pt baseline-a-baseline (~41pt = 820 twips).
                 let before_tw = if *level <= 1 { 820 } else { 620 };
@@ -422,12 +491,18 @@ fn emit_block(
             }
             out.push_str("</w:pPr>");
             state.last_block_was_float = false;
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
 
-            // Se a seção tem número no .aux, envolve o número com bookmark para REF funcionar
+            // Se a seção/capítulo tem número no .aux, envolve o número com bookmark para REF funcionar
             if *numbered
                 && let Some(lbl) = label
                 && let Some(entry) = state.doc.labels.get(lbl)
             {
+                if is_chapter {
+                    let chap_prefix = format!("{} ", state.chapter_label);
+                    emit_text_run(&chap_prefix, &[], out);
+                }
                 let bm_num = state.alloc_bookmark_num();
                 let bm_name = xml_escape(&entry.bookmark_id);
                 out.push_str(&format!(
@@ -435,7 +510,13 @@ fn emit_block(
                 ));
                 emit_text_run(&entry.resolved_number, &[], out);
                 out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/>"#));
-                if state.latex_faithful {
+                if is_chapter {
+                    if state.latex_faithful {
+                        out.push_str("<w:r><w:br/></w:r>");
+                    } else {
+                        emit_text_run(" — ", &[], out);
+                    }
+                } else if state.latex_faithful {
                     out.push_str("<w:r><w:tab/></w:r>");
                 } else {
                     emit_text_run(" ", &[], out);
@@ -455,6 +536,8 @@ fn emit_block(
         }
         Block::Paragraph { style, content, .. } => {
             state.last_block_was_float = false;
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
             let first_line_override = if state.latex_faithful && style.is_none() {
                 let indent = if state.suppress_next_parindent {
                     0
@@ -484,6 +567,8 @@ fn emit_block(
             ..
         } => {
             state.last_block_was_float = false;
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
             let omml = latex_to_omml_display(latex);
             state.diagnostics.extend(omml.diagnostics);
             let omml_xml = if state.math_font != "Cambria Math" {
@@ -510,6 +595,8 @@ fn emit_block(
         }
         Block::List { ordered, items, .. } => {
             state.last_block_was_float = false;
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
             let num_id = if *ordered { 2 } else { 1 };
             for item_blocks in items {
                 for (b_idx, b) in item_blocks.iter().enumerate() {
@@ -538,6 +625,8 @@ fn emit_block(
             rows,
             ..
         } => {
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
             emit_table_block(
                 state,
                 label.as_deref(),
@@ -554,6 +643,8 @@ fn emit_block(
             assets,
             ..
         } => {
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
             emit_figure_block(
                 state,
                 label.as_deref(),
@@ -572,6 +663,8 @@ fn emit_block(
             ..
         } => {
             state.last_block_was_float = false;
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
             let is_proof = !*numbered;
             let header_marks: &[TextMark] = if is_proof {
                 &[TextMark::Italic]
@@ -632,6 +725,8 @@ fn emit_block(
         }
         Block::CodeBlock { code, caption, .. } => {
             state.last_block_was_float = false;
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
             if let Some(cap) = caption {
                 emit_simple_paragraph(state, Some("Caption"), None, None, None, cap, out);
             }
@@ -644,6 +739,186 @@ fn emit_block(
             }
             out.push_str("</w:p>\n");
         }
+        Block::PageBreak { .. } => {
+            state.last_block_was_float = false;
+            state.last_block_was_page_break = true;
+            state.suppress_next_parindent = true;
+            state.has_emitted_content_before = true;
+            out.push_str(r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#);
+            out.push('\n');
+        }
+        Block::GeneratedList { kind, title, .. } => {
+            state.last_block_was_float = false;
+            state.last_block_was_page_break = false;
+            state.has_emitted_content_before = true;
+            emit_generated_list_block(state, *kind, title.as_deref(), out);
+            state.suppress_next_parindent = true;
+        }
+    }
+}
+
+/// Emite um campo nativo do Microsoft Word para `\tableofcontents` (`TOC`),
+/// `\listoffigures` (`TOC \c "Figure"`) ou `\listoftables` (`TOC \c "Table"`).
+fn emit_generated_list_block(
+    state: &EmitState<'_>,
+    kind: GeneratedListKind,
+    title_override: Option<&str>,
+    out: &mut String,
+) {
+    let (default_title, field_instr, preview_lines) = match kind {
+        GeneratedListKind::TableOfContents => (
+            state.contents_label.as_str(),
+            r#" TOC \o "1-3" \h \z \u "#,
+            collect_toc_preview_lines(state.doc),
+        ),
+        GeneratedListKind::ListOfFigures => (
+            state.list_figures_label.as_str(),
+            r#" TOC \h \z \c "Figure" "#,
+            collect_caption_preview_lines(state.doc, true, &state.figure_label),
+        ),
+        GeneratedListKind::ListOfTables => (
+            state.list_tables_label.as_str(),
+            r#" TOC \h \z \c "Table" "#,
+            collect_caption_preview_lines(state.doc, false, &state.table_label),
+        ),
+    };
+
+    let heading_title = title_override.unwrap_or(default_title);
+
+    // `outlineLvl = 9` exclui o título do próprio Sumário/LOF/LOT da lista gerada pelo Word
+    out.push_str(
+        r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:outlineLvl w:val="9"/><w:ind w:left="0" w:hanging="0"/></w:pPr>"#,
+    );
+    emit_text_run(heading_title, &[], out);
+    out.push_str("</w:p>\n");
+
+    out.push_str(
+        r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:ind w:firstLine="0"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve">"#,
+    );
+    out.push_str(&xml_escape(field_instr));
+    out.push_str(r#"</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>"#);
+
+    if preview_lines.is_empty() {
+        emit_text_run(
+            "Atualize os campos no Word (Selecionar Tudo + F9).",
+            &[TextMark::Italic],
+            out,
+        );
+    } else {
+        for (idx, line) in preview_lines.iter().enumerate() {
+            if idx > 0 {
+                out.push_str("<w:r><w:br/></w:r>");
+            }
+            emit_text_run(line, &[], out);
+        }
+    }
+
+    out.push_str(r#"<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#);
+    out.push('\n');
+}
+
+fn collect_toc_preview_lines(doc: &Document) -> Vec<String> {
+    let mut lines = Vec::new();
+    for block in &doc.blocks {
+        if let Block::Heading {
+            level,
+            numbered,
+            label,
+            content,
+            ..
+        } = block
+            && *level <= 3
+        {
+            let text = flatten_inlines_plain(content);
+            if text.is_empty() {
+                continue;
+            }
+            let indent = "  ".repeat(level.saturating_sub(1) as usize);
+            let num = if *numbered {
+                label
+                    .as_deref()
+                    .and_then(|l| doc.labels.get(l))
+                    .map(|e| format!("{} ", e.resolved_number))
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            lines.push(format!("{indent}{num}{text}"));
+        }
+    }
+    lines
+}
+
+fn collect_caption_preview_lines(doc: &Document, figures: bool, prefix: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut seq = 0usize;
+    for block in &doc.blocks {
+        let cap_and_label = match block {
+            Block::Figure { label, caption, .. } if figures => Some((label.as_deref(), caption)),
+            Block::Table { label, caption, .. } if !figures => Some((label.as_deref(), caption)),
+            _ => None,
+        };
+        if let Some((label, Some(cap))) = cap_and_label {
+            seq += 1;
+            let text = flatten_inlines_plain(cap);
+            if text.is_empty() {
+                continue;
+            }
+            let num = label
+                .and_then(|l| doc.labels.get(l))
+                .map(|e| e.resolved_number.clone())
+                .unwrap_or_else(|| seq.to_string());
+            lines.push(format!("{prefix} {num}: {text}"));
+        }
+    }
+    lines
+}
+
+fn flatten_inlines_plain(inlines: &[Inline]) -> String {
+    let mut out = String::new();
+    for inl in inlines {
+        match inl {
+            Inline::Text { text, .. } => out.push_str(text),
+            Inline::MathInline { latex, .. } => out.push_str(latex),
+            Inline::CrossRef {
+                fallback_text,
+                target_label,
+                ..
+            } => out.push_str(fallback_text.as_deref().unwrap_or(target_label)),
+            Inline::Citation {
+                rendered_text,
+                keys,
+            } => {
+                if let Some(txt) = rendered_text {
+                    out.push_str(txt);
+                } else {
+                    out.push_str(&keys.join(", "));
+                }
+            }
+            Inline::Link { content, .. } => out.push_str(&flatten_inlines_plain(content)),
+            Inline::Footnote { .. } => {}
+        }
+    }
+    out.trim().to_string()
+}
+
+fn inject_header_reference_into_sect_pr(sect_pr: &str, header_rel_id: &str) -> String {
+    if sect_pr.contains("<w:headerReference") {
+        return sect_pr.to_string();
+    }
+    let header_tag = format!(
+        "\n    <w:headerReference w:type=\"default\" r:id=\"{}\"/>",
+        xml_escape(header_rel_id)
+    );
+    if let Some(pos) = sect_pr.find("<w:sectPr>") {
+        let insert_at = pos + "<w:sectPr>".len();
+        let mut out = String::with_capacity(sect_pr.len() + header_tag.len());
+        out.push_str(&sect_pr[..insert_at]);
+        out.push_str(&header_tag);
+        out.push_str(&sect_pr[insert_at..]);
+        out
+    } else {
+        sect_pr.to_string()
     }
 }
 

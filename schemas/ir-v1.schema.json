@@ -83,7 +83,28 @@
         "abstract_name": { "type": "string" },
         "figure_name": { "type": "string" },
         "table_name": { "type": "string" },
-        "references_name": { "type": "string" }
+        "references_name": { "type": "string" },
+        "chapter_name": { "type": "string" },
+        "contents_name": { "type": "string" },
+        "list_figures_name": { "type": "string" },
+        "list_tables_name": { "type": "string" },
+        "header_footer": { "$ref": "#/$defs/header_footer_config" }
+      }
+    },
+    "header_footer_config": {
+      "description": "Configuração de cabeçalho e rodapé extraída de fancyhdr/pagestyle.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "header_left": { "type": "string" },
+        "header_center": { "type": "string" },
+        "header_right": { "type": "string" },
+        "footer_left": { "type": "string" },
+        "footer_center": { "type": "string" },
+        "footer_right": { "type": "string" },
+        "header_rule": { "type": "boolean", "default": false },
+        "footer_rule": { "type": "boolean", "default": false },
+        "suppress_footer": { "type": "boolean", "default": false }
       }
     },
     "source_span": {
@@ -261,6 +282,24 @@
             "code": { "type": "string" },
             "caption": { "type": "array", "items": { "$ref": "#/$defs/inline" } },
             "label": { "type": "string" },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "page_break" },
+            "span": { "$ref": "#/$defs/source_span" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "kind"],
+          "properties": {
+            "type": { "const": "generated_list" },
+            "kind": { "type": "string", "enum": ["table_of_contents", "list_of_figures", "list_of_tables"] },
+            "title": { "type": "string" },
             "span": { "$ref": "#/$defs/source_span" }
           }
         }

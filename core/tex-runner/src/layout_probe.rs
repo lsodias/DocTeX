@@ -19,6 +19,10 @@ const PROBE_SINGLE_LINE: &str = concat!(
     "\\typeout{TEX2DOCX_LAYOUT:figurename=\\ifdefined\\figurename\\figurename\\fi}",
     "\\typeout{TEX2DOCX_LAYOUT:tablename=\\ifdefined\\tablename\\tablename\\fi}",
     "\\typeout{TEX2DOCX_LAYOUT:refname=\\ifdefined\\refname\\refname\\else\\ifdefined\\bibname\\bibname\\fi\\fi}",
+    "\\typeout{TEX2DOCX_LAYOUT:chaptername=\\ifdefined\\chaptername\\chaptername\\fi}",
+    "\\typeout{TEX2DOCX_LAYOUT:contentsname=\\ifdefined\\contentsname\\contentsname\\fi}",
+    "\\typeout{TEX2DOCX_LAYOUT:listfigurename=\\ifdefined\\listfigurename\\listfigurename\\fi}",
+    "\\typeout{TEX2DOCX_LAYOUT:listtablename=\\ifdefined\\listtablename\\listtablename\\fi}",
     "}\\makeatother"
 );
 
@@ -66,6 +70,10 @@ pub fn parse_layout_from_log(log_content: &str) -> Option<LayoutMetadata> {
             "figurename" if !val.is_empty() => meta.figure_name = Some(val.to_string()),
             "tablename" if !val.is_empty() => meta.table_name = Some(val.to_string()),
             "refname" if !val.is_empty() => meta.references_name = Some(val.to_string()),
+            "chaptername" if !val.is_empty() => meta.chapter_name = Some(val.to_string()),
+            "contentsname" if !val.is_empty() => meta.contents_name = Some(val.to_string()),
+            "listfigurename" if !val.is_empty() => meta.list_figures_name = Some(val.to_string()),
+            "listtablename" if !val.is_empty() => meta.list_tables_name = Some(val.to_string()),
             _ => {}
         }
     }

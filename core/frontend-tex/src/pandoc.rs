@@ -1,5 +1,6 @@
 //! Adapter de Pandoc JSON AST (`pandoc -f latex -t json`) para a IR Canônica (`tex2docx-ir`).
 
+use crate::report_directives::{MARKER_LOF, MARKER_LOT, MARKER_PAGE_BREAK, MARKER_TOC};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::env;
@@ -9,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use tex2docx_graphics::{CompiledGraphic, inspect_raster_dimensions_pt};
 use tex2docx_ir::{
-    Author, Block, Diagnostic, DiagnosticSeverity, Document, FigureAssets, Inline, LabelEntry,
-    Metadata, RefKind, TableCell, TableRow, TextAlign, TextMark,
+    Author, Block, Diagnostic, DiagnosticSeverity, Document, FigureAssets, GeneratedListKind,
+    Inline, LabelEntry, Metadata, RefKind, TableCell, TableRow, TextAlign, TextMark,
 };
 
 /// Localiza o binário `pandoc` no PATH ou em caminhos padrão (macOS/Windows/Linux).
@@ -336,6 +337,10 @@ fn convert_single_block(block: &Value, out: &mut Vec<Block>, ctx: &mut ConvertCo
             let Some(inlines_arr) = c.and_then(Value::as_array) else {
                 return;
             };
+            if let Some(directive_block) = try_parse_report_directive_marker(inlines_arr) {
+                out.push(directive_block);
+                return;
+            }
             // Se o parágrafo contém apenas uma imagem standalone (ex.: tikzpicture fora de figure), promove para Figure
             if let Some(fig) = try_promote_standalone_image_para(inlines_arr, ctx) {
                 out.push(fig);
@@ -486,6 +491,36 @@ fn convert_single_block(block: &Value, out: &mut Vec<Block>, ctx: &mut ConvertCo
                 span: None,
             });
         }
+    }
+}
+
+fn try_parse_report_directive_marker(inlines_arr: &[Value]) -> Option<Block> {
+    if inlines_arr.len() != 1 {
+        return None;
+    }
+    let node = &inlines_arr[0];
+    if node.get("t").and_then(Value::as_str) != Some("Str") {
+        return None;
+    }
+    let text = node.get("c").and_then(Value::as_str)?;
+    match text {
+        MARKER_TOC => Some(Block::GeneratedList {
+            kind: GeneratedListKind::TableOfContents,
+            title: None,
+            span: None,
+        }),
+        MARKER_LOF => Some(Block::GeneratedList {
+            kind: GeneratedListKind::ListOfFigures,
+            title: None,
+            span: None,
+        }),
+        MARKER_LOT => Some(Block::GeneratedList {
+            kind: GeneratedListKind::ListOfTables,
+            title: None,
+            span: None,
+        }),
+        MARKER_PAGE_BREAK => Some(Block::PageBreak { span: None }),
+        _ => None,
     }
 }
 
