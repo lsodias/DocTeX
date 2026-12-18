@@ -17,7 +17,7 @@ use tex2docx_ir::DiagnosticSeverity;
 use tex2docx_ooxml_emitter::{
     EmitConfig, StyleProfile, emit_docx_to_file_with_config, write_reference_template_docx,
 };
-use tex2docx_tex_runner::{find_lualatex, find_tex_binary};
+use tex2docx_tex_runner::{RunnerConfig, distribution, find_lualatex, find_tex_binary, find_tlmgr};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -46,7 +46,7 @@ fn print_usage() {
         "tex2docx v{} — Compilador LaTeX (.tex) para Word (.docx)\n\
 \n\
 USO:\n\
-  tex2docx compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex] [--json]\n\
+  tex2docx compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex | --install-missing-packages] [--json]\n\
   tex2docx inspect <arquivo.tex> [--no-tex]\n\
   tex2docx generate-templates [diretorio]\n\
   tex2docx install-fonts\n\
@@ -107,6 +107,7 @@ struct CompileOptions {
     report: Option<PathBuf>,
     v2: bool,
     run_tex_engine: bool,
+    install_missing_packages: bool,
     emit_cfg: EmitConfig,
 }
 
@@ -118,6 +119,7 @@ impl CompileOptions {
         let mut template_path = None;
         let mut profile = None;
         let mut run_tex_engine = true;
+        let mut install_missing_packages = false;
         let mut schema = None;
         let mut iter = args.iter();
         while let Some(arg) = iter.next() {
@@ -128,6 +130,7 @@ impl CompileOptions {
             };
             match arg.as_str() {
                 "--json" => {}
+                "--install-missing-packages" => install_missing_packages = true,
                 "--no-tex" => run_tex_engine = false,
                 "-o" | "--output" => output = Some(PathBuf::from(value()?)),
                 "--template" => template_path = Some(PathBuf::from(value()?)),
@@ -155,6 +158,9 @@ impl CompileOptions {
         let Some(tex_path) = input else {
             return Err("informe o arquivo .tex de entrada.".into());
         };
+        if install_missing_packages && !run_tex_engine {
+            return Err("--install-missing-packages é incompatível com --no-tex.".into());
+        }
         if schema.is_some() && report.is_none() && !machine {
             return Err("--report-schema requer --report ou --json.".into());
         }
@@ -170,6 +176,7 @@ impl CompileOptions {
             report,
             v2: schema == Some("v2"),
             run_tex_engine,
+            install_missing_packages,
             emit_cfg: EmitConfig {
                 profile,
                 template_path,
@@ -188,6 +195,7 @@ fn cmd_compile(args: &[String]) -> ExitCode {
         report,
         v2,
         run_tex_engine,
+        install_missing_packages,
         emit_cfg,
     } = match CompileOptions::parse(args, machine) {
         Ok(opts) => opts,
@@ -195,6 +203,10 @@ fn cmd_compile(args: &[String]) -> ExitCode {
     };
     let started = Instant::now();
     let config = FrontendConfig {
+        runner: RunnerConfig {
+            install_missing_packages,
+            ..RunnerConfig::default()
+        },
         run_tex_engine,
         ..FrontendConfig::default()
     };
@@ -346,10 +358,13 @@ fn cmd_doctor(args: &[String]) -> ExitCode {
     if args.iter().any(|a| a != "--json") {
         return failure("doctor", machine, 2, "use tex2docx doctor [--json]");
     }
+    let engine = find_lualatex(None);
+    let dist = engine.as_deref().map(|p| distribution(p).label());
+    let tlmgr = engine.as_deref().and_then(find_tlmgr);
     let mut tools = json!({});
     let mut ok = true;
     for (label, found) in [
-        ("lualatex", find_lualatex(None)),
+        ("lualatex", engine),
         ("dvisvgm", find_tex_binary("dvisvgm")),
         ("pandoc", find_pandoc(None)),
     ] {
@@ -363,10 +378,19 @@ fn cmd_doctor(args: &[String]) -> ExitCode {
             println!("[FAIL] {label:<10} -> NÃO ENCONTRADO");
         }
     }
+    if !machine {
+        println!("Distribuição TeX: {}", dist.unwrap_or("não encontrada"));
+        match &tlmgr {
+            Some(path) => println!("[OK]   tlmgr      -> {}", path.display()),
+            None => println!("[INFO] tlmgr      -> indisponível para o motor ativo (opcional)"),
+        }
+    }
     if machine {
+        tools["tlmgr"] =
+            json!({"found":tlmgr.is_some(),"path":tlmgr.as_ref().map(|p|p.to_string_lossy())});
         println!(
             "{}",
-            json!({"command":"doctor","ok":ok,"tools":tools,"error":(!ok).then_some("ferramentas ausentes")})
+            json!({"command":"doctor","distribution":dist,"ok":ok,"tools":tools,"error":(!ok).then_some("ferramentas ausentes")})
         );
     }
     if ok {

@@ -35,6 +35,9 @@ jobs:
           rustup default stable
           rustup component add rustfmt clippy
 
+      - name: Verificar plano TinyTeX sem rede
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -B ../scripts/test_setup_tinytex.py
+
       - name: Verificar formatação (rustfmt)
         run: cargo fmt --all -- --check
 
@@ -48,6 +51,7 @@ jobs:
         if: runner.os != 'Linux'
         run: |
           cargo test --locked -p tex2docx-ir
+          cargo test --locked -p tex2docx-tex-runner --lib --test package_recovery
           cargo test --locked -p tex2docx-tex-runner --test runner_and_parsers parser_
           cargo test --locked -p tex2docx-cli --bins --test json_cli
           cargo test --locked -p tex2docx-graphics --test graphics_pipeline extracts_two_tikz_blocks_and_inherits_tikz_libraries
