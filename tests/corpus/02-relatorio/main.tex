@@ -1,0 +1,61 @@
+\documentclass[11pt,a4paper]{report}
+\usepackage[table]{xcolor}
+\usepackage{booktabs,longtable,tabularx,fancyhdr,tcolorbox}
+\definecolor{marinho}{HTML}{164466}
+\definecolor{nevoa}{HTML}{EAF3F6}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Central de manutenção}
+\fancyhead[R]{Boletim trimestral}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{15pt}
+\title{Plano de manutenção preventiva}
+\author{Coordenação de Operações}
+\date{Primeiro trimestre de 2026}
+\begin{document}
+\maketitle
+\tableofcontents
+\chapter{Ordens de serviço}\label{ch:ordens}
+A equipe concluiu 54 das 60 ordens programadas. As seis pendências
+concentram-se na unidade Norte. O Capítulo~\ref{ch:plano} distribui as
+responsabilidades para o ciclo seguinte.
+
+\begin{tcolorbox}[title={Decisão do comitê},colback=nevoa,colframe=marinho]
+Reservar a primeira semana de abril para as seis inspeções atrasadas.
+A liberação de novos equipamentos depende do laudo da equipe de campo.
+\end{tcolorbox}
+
+\section{Fechamento mensal}\label{sec:fechamento}
+O saldo na Tabela~\ref{tab:servico} considera apenas ordens abertas no mês.
+\begin{table}[ht]
+\centering
+\caption{Ordens programadas e concluídas.}\label{tab:servico}
+\begin{tabularx}{\textwidth}{Xrr}
+\toprule
+\rowcolor{nevoa} Mês & Programadas & Concluídas \\
+\midrule
+Janeiro & 20 & 19 \\
+Fevereiro & 18 & 16 \\
+Março & 22 & 19 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\chapter{Plano de recuperação}\label{ch:plano}
+A partir da Seção~\ref{sec:fechamento} do Capítulo~\ref{ch:ordens},
+definimos três lotes. A equipe registra a próxima etapa em
+\textcolor{marinho}{azul} após a conferência dos laudos.
+\begin{longtable}{llr}
+\toprule
+Prazo & Atividade & Ordens \\
+\midrule
+\endhead
+1 de abril & Inspeção dos motores & 2 \\
+2 de abril & Verificação dos sensores & 3 \\
+3 de abril & Ensaio de carga & 1 \\
+\bottomrule
+\end{longtable}
+\begin{tcolorbox}[title={Critério de encerramento},colframe=marinho,colback=nevoa]
+A supervisão encerra o lote quando cada ordem contém data, laudo e assinatura.
+\end{tcolorbox}
+\end{document}

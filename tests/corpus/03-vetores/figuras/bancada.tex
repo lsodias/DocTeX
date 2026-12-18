@@ -1,0 +1,10 @@
+\documentclass[tikz,border=4pt]{standalone}
+\begin{document}
+\begin{tikzpicture}
+\node[draw,rounded corners,fill=blue!10] (a) at (0,0) {Fonte};
+\node[draw,fill=green!15] (b) at (3,0) {Sensor};
+\node[draw,rounded corners] (c) at (6,0) {Registro};
+\draw[->,thick] (a) -- (b);
+\draw[->,thick] (b) -- (c);
+\end{tikzpicture}
+\end{document}
