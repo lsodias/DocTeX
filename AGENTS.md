@@ -2,12 +2,12 @@
 
 Este arquivo é a **fonte única de verdade** para todos os colaboradores e agentes
 de desenvolvimento (**Antigravity**, **Claude Code**, **Codex** e demais assistentes)
-que atuam no repositório privado `lsodias/DocTeX`.
+que atuam no repositório open-source `lsodias/DocTeX`.
 
 - Comunique-se em **português brasileiro**.
 - Preserve o histórico Git e o compilador existente (`doctex`).
-- O GitHub privado `lsodias/DocTeX` é a referência central. Mantenha-o privado até
-  decisão expressa do proprietário (`@lsodias`). Nunca publique credenciais nem dados pessoais.
+- O GitHub `lsodias/DocTeX` é a referência central (público sob licença MIT por
+  decisão do proprietário `@lsodias`). Nunca publique credenciais nem dados pessoais.
 
 ---
 
