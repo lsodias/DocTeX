@@ -50,6 +50,7 @@ jobs:
           cargo test --locked -p tex2docx-ir
           cargo test --locked -p tex2docx-tex-runner --test runner_and_parsers parser_
           cargo test --locked -p tex2docx-cli --bins
+          cargo test --locked -p tex2docx-ooxml-emitter --lib template_tests
           cargo test --locked -p tex2docx-graphics --test graphics_pipeline extracts_two_tikz_blocks_and_inherits_tikz_libraries
           cargo test --locked -p tex2docx-frontend-tex --lib
           cargo test --locked -p tex2docx-frontend-tex --test frontend_pipeline preprocessor_guards_against_include_cycles

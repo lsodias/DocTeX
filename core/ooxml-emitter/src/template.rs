@@ -1,8 +1,8 @@
 //! Perfis tipográficos embutidos (Padrão Acadêmico, ABNT, IEEE) e carregador de templates `.docx`.
 
 use crate::parts::{
-    content_types_xml, document_rels_xml, font_table_xml, footer_page_number_xml, footnotes_xml,
-    numbering_xml, root_rels_xml, settings_xml, styles_xml, xml_escape,
+    REL_NS, content_types_xml, document_rels_xml, font_table_xml, footer_page_number_xml,
+    footnotes_xml, numbering_xml, root_rels_xml, settings_xml, styles_xml, xml_escape,
 };
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -301,6 +301,9 @@ impl ResolvedTemplate {
     }
 
     /// Carrega `word/styles.xml` e `<w:sectPr>` de um arquivo `.docx` de referência externo.
+    /// Aceita XML UTF-8 sem DTD, com até 500 mil nós por parte.
+    /// Limites ZIP de 16 MiB por entrada e 64 MiB somados, sem extração em disco.
+    /// Importa apenas estilos e propriedades de seção sem vínculos externos.
     pub fn from_docx_file(path: &Path) -> Result<Self, String> {
         let file = File::open(path)
             .map_err(|e| format!("falha ao abrir template '{}': {e}", path.display()))?;
@@ -311,10 +314,7 @@ impl ResolvedTemplate {
             )
         })?;
 
-        let styles = read_zip_text(&mut archive, "word/styles.xml").unwrap_or_else(styles_xml);
-
-        let doc_xml = read_zip_text(&mut archive, "word/document.xml").unwrap_or_default();
-        let sect_pr = extract_last_sect_pr(&doc_xml).unwrap_or_else(default_sect_pr_xml);
+        let (styles, sect_pr) = read_template(&mut archive)?;
         let content_width_twips = infer_content_width_twips(&sect_pr).unwrap_or(9072);
         let full_width_header_sect_pr_xml = build_single_col_header_sect_pr(&sect_pr);
 
@@ -344,7 +344,7 @@ pub fn write_reference_template_docx(profile: StyleProfile, out_path: &Path) -> 
 
     let doc_xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="{WORD_NS}">
+<w:document xmlns:w="{WORD_NS}" xmlns:r="{REL_NS}">
 <w:body>
   <w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>Template de Referência ({:?})</w:t></w:r></w:p>
   <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>1 Seção de Exemplo</w:t></w:r></w:p>
@@ -384,30 +384,151 @@ pub fn write_reference_template_docx(profile: StyleProfile, out_path: &Path) -> 
     Ok(())
 }
 
-fn read_zip_text(archive: &mut ZipArchive<File>, name: &str) -> Option<String> {
-    let mut entry = archive.by_name(name).ok()?;
-    let mut s = String::new();
-    entry.read_to_string(&mut s).ok()?;
-    Some(s)
+const ENTRY_LIMIT: u64 = 16 * 1024 * 1024;
+const TOTAL_LIMIT: u64 = 64 * 1024 * 1024;
+
+// Inspeciona o diretório inteiro sem descompactar mídia. Só estilos e seção
+// são importados. Tema e numeração exigem remapeamento OPC e docProps pode
+// expor dados pessoais do autor do modelo.
+fn read_template<R: Read + io::Seek>(
+    archive: &mut ZipArchive<R>,
+) -> Result<(String, String), String> {
+    let mut remaining = TOTAL_LIMIT;
+    let mut styles = None;
+    let mut section = None;
+    for i in 0..archive.len() {
+        let entry = archive.by_index_data(i).map_err(|e| e.to_string())?;
+        let name = entry.name().map_err(|e| e.to_string())?;
+        if name.starts_with('/')
+            || name.contains(['\\', ':', '\0'])
+            || name.split('/').any(|part| part == "..")
+        {
+            return Err(format!("caminho inseguro no template: {name:?}"));
+        }
+        let size = entry.size();
+        if size > ENTRY_LIMIT {
+            return Err(format!("{name:?} excede 16 MiB no template"));
+        }
+        remaining = remaining
+            .checked_sub(size)
+            .ok_or("template excede 64 MiB")?;
+        match name.as_ref() {
+            "word/styles.xml" => styles = Some((i, size)),
+            "word/document.xml" => section = Some((i, size)),
+            _ => {}
+        }
+    }
+    let mut read = |(index, size): (usize, u64), name: &str| -> Result<String, String> {
+        let entry = archive
+            .by_index(index)
+            .map_err(|e| format!("{name}: {e}"))?;
+        let mut xml = String::new();
+        entry
+            .take(size + 1)
+            .read_to_string(&mut xml)
+            .map_err(|e| format!("{name}: {e}"))?;
+        if xml.len() as u64 != size {
+            return Err(format!("{name}: tamanho ZIP inconsistente"));
+        }
+        Ok(xml)
+    };
+    let styles = if let Some(info) = styles {
+        let xml = read(info, "word/styles.xml")?;
+        parse_part(&xml, "styles")?;
+        xml
+    } else {
+        styles_xml()
+    };
+    let mut xml = read(
+        section.ok_or("template sem word/document.xml")?,
+        "word/document.xml",
+    )?;
+    // Dois modelos históricos do DocTeX omitiram xmlns:r neste rodapé fixo.
+    if !xml.contains("xmlns:r=") {
+        xml = xml.replacen(
+            r#"<w:footerReference w:type="default" r:id="rId5"/>"#,
+            &format!(r#"<w:footerReference xmlns:r="{REL_NS}" w:type="default" r:id="rId5"/>"#),
+            1,
+        );
+    }
+    let doc = parse_part(&xml, "document")?;
+    let section = doc.descendants().rfind(|n| {
+        n.has_tag_name((WORD_NS, "sectPr"))
+            && n.parent().is_some_and(|p| {
+                p.has_tag_name((WORD_NS, "body")) || p.has_tag_name((WORD_NS, "pPr"))
+            })
+    });
+    Ok((
+        styles,
+        section.map(section_xml).unwrap_or_else(default_sect_pr_xml),
+    ))
 }
 
-fn extract_last_sect_pr(doc_xml: &str) -> Option<String> {
-    let start = doc_xml.rfind("<w:sectPr")?;
-    let end_rel = doc_xml[start..].find("</w:sectPr>")?;
-    let end = start + end_rel + "</w:sectPr>".len();
-    Some(format!("  {}\n", &doc_xml[start..end]))
+fn parse_part<'a>(xml: &'a str, root: &str) -> Result<roxmltree::Document<'a>, String> {
+    let opts = roxmltree::ParsingOptions {
+        allow_dtd: false,
+        nodes_limit: 500_000,
+    };
+    let doc = roxmltree::Document::parse_with_options(xml, opts)
+        .map_err(|e| format!("word/{root}.xml inválido: {e}"))?;
+    if !doc.root_element().has_tag_name((WORD_NS, root)) {
+        return Err(format!("raiz inválida em word/{root}.xml"));
+    }
+    Ok(doc)
+}
+
+// Reconstrói propriedades Word com prefixo canônico. Vínculos e espaços
+// de nomes herdados da raiz externa não existem no documento de destino.
+fn section_xml(section: roxmltree::Node<'_, '_>) -> String {
+    let mut out = String::from("  <w:sectPr>");
+    // Os grupos de propriedades (cols, pgBorders, footnotePr etc.)
+    // contêm apenas mais um nível de propriedades simples.
+    fn append_children(parent: roxmltree::Node<'_, '_>, out: &mut String, depth: u8) {
+        for node in parent
+            .children()
+            .filter(|n| n.tag_name().namespace() == Some(WORD_NS))
+        {
+            let name = node.tag_name().name();
+            if matches!(
+                name,
+                "headerReference" | "footerReference" | "printerSettings" | "sectPrChange"
+            ) {
+                continue;
+            }
+            out.push_str(&format!("<w:{name}"));
+            for attr in node.attributes().filter(|a| a.namespace() == Some(WORD_NS)) {
+                out.push_str(&format!(
+                    r#" w:{}="{}""#,
+                    attr.name(),
+                    xml_escape(attr.value())
+                ));
+            }
+            if depth > 1 && node.first_element_child().is_some() {
+                out.push('>');
+                append_children(node, out, depth - 1);
+                out.push_str(&format!("</w:{name}>"));
+            } else {
+                out.push_str("/>");
+            }
+        }
+    }
+    append_children(section, &mut out, 2);
+    out.push_str("</w:sectPr>\n");
+    out
 }
 
 fn infer_content_width_twips(sect_pr: &str) -> Option<u32> {
     let page_w = extract_xml_u32_attr(sect_pr, "<w:pgSz", "w:w").unwrap_or(11906);
     let left_m = extract_xml_u32_attr(sect_pr, "<w:pgMar", "w:left").unwrap_or(1417);
     let right_m = extract_xml_u32_attr(sect_pr, "<w:pgMar", "w:right").unwrap_or(1417);
-    let total = page_w.saturating_sub(left_m + right_m).max(2880);
+    let total = page_w
+        .saturating_sub(left_m.saturating_add(right_m))
+        .max(2880);
 
     let cols = extract_xml_u32_attr(sect_pr, "<w:cols", "w:num").unwrap_or(1);
     if cols >= 2 {
         let space = extract_xml_u32_attr(sect_pr, "<w:cols", "w:space").unwrap_or(360);
-        let col_w = total.saturating_sub(space * (cols - 1)) / cols;
+        let col_w = total.saturating_sub(space.saturating_mul(cols - 1)) / cols;
         Some(col_w.max(2400))
     } else {
         Some(total)
@@ -1292,4 +1413,127 @@ fn corporate_report_styles_xml() -> String {
 </w:styles>
 "#
     )
+}
+
+#[cfg(test)]
+mod template_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn package(parts: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, data) in parts {
+            zip.start_file(
+                *name,
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+            )
+            .unwrap();
+            zip.write_all(data).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn load(bytes: Vec<u8>) -> Result<(String, String), String> {
+        read_template(&mut ZipArchive::new(Cursor::new(bytes)).unwrap())
+    }
+
+    #[test]
+    fn rejects_unsafe_paths_even_in_unused_parts() {
+        for name in [
+            "../x",
+            "word/../x",
+            "/x",
+            r"C:\x",
+            r"word\..\x",
+            r"\\server\x",
+        ] {
+            assert!(
+                load(package(&[(name, b"")]))
+                    .unwrap_err()
+                    .contains("inseguro"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn checks_declared_sizes_before_inflating() {
+        // Altera apenas os tamanhos no diretório central de um ZIP pequeno.
+        for (count, size, expected) in [(1, ENTRY_LIMIT + 1, "16 MiB"), (5, ENTRY_LIMIT, "64 MiB")]
+        {
+            let mut bytes = package(
+                &[
+                    ("a", b"".as_slice()),
+                    ("b", b""),
+                    ("c", b""),
+                    ("d", b""),
+                    ("e", b""),
+                ][..count],
+            );
+            for i in 0..bytes.len() - 24 {
+                if &bytes[i..i + 4] == b"PK\x01\x02" {
+                    bytes[i + 24..i + 28].copy_from_slice(&(size as u32).to_le_bytes());
+                }
+            }
+            assert!(load(bytes).unwrap_err().contains(expected));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_imports() {
+        let document = format!(r#"<w:document xmlns:w="{WORD_NS}"/>"#);
+        for data in [
+            b"<broken>".as_slice(),
+            b"\xff",
+            b"<wrong/>",
+            b"<!ENTITY x 'a'>",
+            b"<a></b>",
+        ] {
+            assert!(
+                load(package(&[
+                    ("word/document.xml", document.as_bytes()),
+                    ("word/styles.xml", data)
+                ]))
+                .is_err()
+            );
+        }
+        for dtd in [
+            "<!DOCTYPE w:document>",
+            r#"<!DOCTYPE w:document [<!ENTITY x SYSTEM "file:///missing">]>"#,
+        ] {
+            assert!(
+                load(package(&[(
+                    "word/document.xml",
+                    format!("{dtd}{document}").as_bytes()
+                )]))
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_last_layout_without_old_relationships() {
+        let xml = format!(
+            r#"<x:document xmlns:x="{WORD_NS}" xmlns:r="{REL_NS}"><x:body>
+        <x:p><x:pPr><x:sectPr><x:titlePg/></x:sectPr></x:pPr></x:p>
+        <x:sectPr><x:headerReference r:id="old"/><x:footerReference r:id="old"></x:footerReference>
+        <x:cols x:num="2"><x:col x:w="4000"/></x:cols></x:sectPr></x:body></x:document>"#
+        );
+        let (_, section) = load(package(&[("word/document.xml", xml.as_bytes())])).unwrap();
+        assert_eq!(
+            section.trim(),
+            r#"<w:sectPr><w:cols w:num="2"><w:col w:w="4000"/></w:cols></w:sectPr>"#
+        );
+    }
+
+    #[test]
+    fn reads_bundled_templates() {
+        for name in ["abnt", "ieee", "corporate-report", "default-academic"] {
+            let path =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../templates/{name}.docx"));
+            let tpl = ResolvedTemplate::from_docx_file(&path).unwrap();
+            assert!(!tpl.sect_pr_xml.contains("Reference"));
+            assert!(tpl.sect_pr_xml.contains("w:pgSz"));
+        }
+    }
 }

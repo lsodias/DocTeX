@@ -10,3 +10,4 @@ description = "Emissor OOXML (.docx) de alta fidelidade a partir da IR Canônica
 tex2docx-ir = { path = "../ir" }
 tex2docx-math-omml = { path = "../math-omml" }
 zip.workspace = true
+roxmltree = "0.20"

@@ -1210,6 +1210,7 @@ dependencies = [
 name = "tex2docx-ooxml-emitter"
 version = "0.1.0"
 dependencies = [
+ "roxmltree",
  "tex2docx-ir",
  "tex2docx-math-omml",
  "zip",
