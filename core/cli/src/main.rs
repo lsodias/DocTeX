@@ -1,14 +1,11 @@
 //! CLI oficial `tex2docx` — compilador open-source LaTeX → DOCX.
 
-mod font_fix;
-mod report;
-
 use serde_json::json;
 use std::time::Instant;
+use tex2docx_cli::{fonts, report};
 use tex2docx_ooxml_emitter::validator;
 
 use std::env;
-use std::ffi::OsStr;
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -400,164 +397,45 @@ fn cmd_doctor(args: &[String]) -> ExitCode {
     }
 }
 
-fn resolve_user_fonts_dir() -> Option<PathBuf> {
-    let home = env::var_os("HOME");
-    let local_appdata = env::var_os("LOCALAPPDATA");
-    let userprofile = env::var_os("USERPROFILE");
-    let xdg_data_home = env::var_os("XDG_DATA_HOME");
-
-    resolve_user_fonts_dir_for(
-        env::consts::OS,
-        home.as_deref(),
-        local_appdata.as_deref(),
-        userprofile.as_deref(),
-        xdg_data_home.as_deref(),
-    )
-}
-
-fn resolve_user_fonts_dir_for(
-    os: &str,
-    home: Option<&OsStr>,
-    local_appdata: Option<&OsStr>,
-    userprofile: Option<&OsStr>,
-    xdg_data_home: Option<&OsStr>,
-) -> Option<PathBuf> {
-    let non_empty = |v: Option<&OsStr>| v.filter(|s| !s.is_empty()).map(PathBuf::from);
-
-    match os {
-        "macos" => non_empty(home).map(|h| h.join("Library").join("Fonts")),
-        "windows" => non_empty(local_appdata)
-            .map(|local| local.join("Microsoft").join("Windows").join("Fonts"))
-            .or_else(|| {
-                non_empty(userprofile).map(|profile| {
-                    profile
-                        .join("AppData")
-                        .join("Local")
-                        .join("Microsoft")
-                        .join("Windows")
-                        .join("Fonts")
-                })
-            }),
-        _ => non_empty(xdg_data_home)
-            .map(|xdg| xdg.join("fonts"))
-            .or_else(|| non_empty(home).map(|h| h.join(".local").join("share").join("fonts"))),
-    }
-}
-
-fn post_install_fonts_hint(os: &str) -> &'static str {
-    match os {
-        "macos" => "Feche (Cmd+Q) e reabra o Microsoft Word para ativar as novas fontes.",
-        "windows" => {
-            "Feche e reabra o Microsoft Word. Se as fontes não aparecerem imediatamente, selecione os arquivos .otf nessa pasta e use 'Instalar' no menu de contexto do Windows."
-        }
-        _ => {
-            "Feche e reabra o LibreOffice ou seu editor de texto (se necessário, execute 'fc-cache -f')."
-        }
-    }
-}
-
 /// Instala as fontes OpenType abertas Computer Modern Unicode (`CMU Serif`, `CMU Typewriter Text`,
 /// `CMU Sans Serif`) e `Latin Modern Math` (do TeX Live local) no diretório de fontes do usuário
 /// para que o Microsoft Word renderize exatamente a mesma fonte dos PDFs LaTeX com suporte nativo
 /// a Regular/Bold/Italic/BoldItalic no macOS, Windows e Linux.
 fn cmd_install_fonts() -> ExitCode {
-    let Some(dest_dir) = resolve_user_fonts_dir() else {
-        eprintln!(
-            "Erro: não foi possível localizar o diretório de fontes do usuário (verifique HOME, LOCALAPPDATA ou USERPROFILE)."
-        );
-        return ExitCode::FAILURE;
-    };
-
-    if let Err(e) = fs::create_dir_all(&dest_dir) {
-        eprintln!(
-            "Erro ao criar diretório de fontes '{}': {e}",
-            dest_dir.display()
-        );
-        return ExitCode::FAILURE;
-    }
-
-    let font_names = [
-        // Computer Modern Unicode Serif (`CMU Serif`: Roman, Bold, Italic, BoldItalic)
-        "cmunrm.otf",
-        "cmunbx.otf",
-        "cmunti.otf",
-        "cmunbi.otf",
-        // Computer Modern Unicode Typewriter (`CMU Typewriter Text`: Regular, Bold, Italic, BoldItalic)
-        "cmuntt.otf",
-        "cmuntb.otf",
-        "cmunit.otf",
-        "cmuntx.otf",
-        // Computer Modern Unicode Sans Serif (`CMU Sans Serif`)
-        "cmunss.otf",
-        "cmunsx.otf",
-        "cmunsi.otf",
-        "cmunso.otf",
-        // OpenType MATH (`Latin Modern Math`)
-        "latinmodern-math.otf",
-    ];
-
-    let kpsewhich = find_tex_binary("kpsewhich");
-    let mut installed = 0usize;
-
-    // Remove eventuais cópias antigas de `lmroman*`/`lmmono*` (cujo `nameID 17` não-padrão confunde o Word)
-    if let Ok(entries) = fs::read_dir(&dest_dir) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if name.starts_with("lmroman") || name.starts_with("lmmono") {
-                let _ = fs::remove_file(entry.path());
+    match fonts::install_cmu_fonts() {
+        Ok(report) => {
+            for fname in &report.installed {
+                println!(
+                    "[OK]   {fname} -> {}",
+                    PathBuf::from(&report.fonts_dir).join(fname).display()
+                );
             }
+            for fname in &report.missing {
+                eprintln!("[WARN] {fname} não localizada no TeX Live.");
+            }
+            for err in &report.failed {
+                eprintln!("[FAIL] {err}");
+            }
+            println!(
+                "\nInstaladas {} fontes Computer Modern Unicode + Latin Modern Math em '{}'.\n{}",
+                report.installed.len(),
+                report.fonts_dir,
+                report.hint
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("Erro: {err}");
+            ExitCode::FAILURE
         }
     }
-
-    for fname in font_names {
-        let found = kpsewhich.as_ref().and_then(|kpse| {
-            std::process::Command::new(kpse)
-                .arg(fname)
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
-                .filter(|p| p.is_file())
-        });
-
-        if let Some(src) = found {
-            let dst = dest_dir.join(fname);
-            let write_res = fs::read(&src).and_then(|raw| {
-                let out_bytes = if fname.starts_with("cmun") {
-                    font_fix::normalize_font_for_word(&raw)
-                } else {
-                    raw
-                };
-                fs::write(&dst, out_bytes)
-            });
-            match write_res {
-                Ok(_) => {
-                    println!("[OK]   {fname} -> {}", dst.display());
-                    installed += 1;
-                }
-                Err(e) => eprintln!("[FAIL] {fname}: {e}"),
-            }
-        } else {
-            eprintln!("[WARN] {fname} não localizada no TeX Live.");
-        }
-    }
-
-    if installed == 0 {
-        eprintln!("Nenhuma fonte Computer Modern Unicode / Latin Modern Math foi instalada.");
-        return ExitCode::FAILURE;
-    }
-
-    println!(
-        "\nInstaladas {installed} fontes Computer Modern Unicode + Latin Modern Math em '{}'.\n{}",
-        dest_dir.display(),
-        post_install_fonts_hint(env::consts::OS)
-    );
-    ExitCode::SUCCESS
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::fonts::{post_install_fonts_hint, resolve_user_fonts_dir_for};
+    use std::ffi::OsStr;
+    use std::path::PathBuf;
 
     #[test]
     fn resolves_user_fonts_dir_across_operating_systems() {

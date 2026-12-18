@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DocTeX — Compilador LaTeX para Word</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">D</div>
+          <div>
+            <h1>DocTeX</h1>
+            <p class="subtitle">Compilador LaTeX (.tex) → Word (.docx) nativo e editável</p>
+          </div>
+        </div>
+
+        <nav class="tabs" role="tablist" aria-label="Navegação principal">
+          <button class="tab active" data-tab="compile" role="tab" aria-selected="true">
+            Compilar
+          </button>
+          <button class="tab" data-tab="diagnostics" role="tab" aria-selected="false">
+            Diagnósticos <span id="diag-badge" class="badge neutral">0</span>
+          </button>
+          <button class="tab" data-tab="environment" role="tab" aria-selected="false">
+            Ambiente
+          </button>
+        </nav>
+
+        <button id="env-pill" class="env-pill checking" title="Ver status do ambiente">
+          <span class="dot"></span>
+          <span id="env-pill-text">Verificando ambiente...</span>
+        </button>
+      </header>
+
+      <main class="content">
+        <!-- ABA 1: COMPILAÇÃO -->
+        <section id="tab-compile" class="tab-panel active">
+          <div class="grid-two">
+            <div class="card">
+              <h2>1. Documento ou Projeto LaTeX</h2>
+              <div id="dropzone" class="dropzone" tabindex="0">
+                <div class="dropzone-icon" aria-hidden="true">⬇</div>
+                <p class="dropzone-title">
+                  Arraste um arquivo <code>.tex</code> ou uma pasta de projeto para cá
+                </p>
+                <p class="dropzone-hint">
+                  Ou escolha manualmente pelos botões abaixo
+                </p>
+                <div class="btn-row">
+                  <button id="btn-pick-tex" class="btn secondary" type="button">
+                    Selecionar .tex
+                  </button>
+                  <button id="btn-pick-dir" class="btn secondary" type="button">
+                    Selecionar pasta
+                  </button>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label for="input-tex-path">Arquivo raiz <code>.tex</code></label>
+                <input
+                  id="input-tex-path"
+                  type="text"
+                  placeholder="/caminho/para/main.tex"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div id="candidates-wrap" class="field-group hidden">
+                <label for="select-candidate">Arquivos <code>.tex</code> encontrados na pasta</label>
+                <select id="select-candidate"></select>
+              </div>
+
+              <div class="field-group">
+                <label for="input-output-path">Arquivo de saída <code>.docx</code></label>
+                <div class="input-with-btn">
+                  <input
+                    id="input-output-path"
+                    type="text"
+                    placeholder="Mesmo diretório do .tex (automático)"
+                    autocomplete="off"
+                  />
+                  <button id="btn-pick-output" class="btn secondary" type="button">
+                    Destino
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>2. Modo de Estilo e Opções</h2>
+              <div class="mode-grid" id="mode-grid" role="radiogroup" aria-label="Modo de estilo">
+                <label class="mode-card selected">
+                  <input type="radio" name="mode" value="faithful" checked />
+                  <strong>Fiel ao PDF 1:1</strong>
+                  <span>Espelha fonte CMU, margens e layout do LaTeX</span>
+                </label>
+                <label class="mode-card">
+                  <input type="radio" name="mode" value="default-academic" />
+                  <strong>Padrão Acadêmico</strong>
+                  <span>Estilos limpos para artigos e dissertações</span>
+                </label>
+                <label class="mode-card">
+                  <input type="radio" name="mode" value="abnt" />
+                  <strong>ABNT</strong>
+                  <span>Margens, tipografia e estrutura ABNT NBR</span>
+                </label>
+                <label class="mode-card">
+                  <input type="radio" name="mode" value="ieee" />
+                  <strong>IEEE</strong>
+                  <span>Perfil editorial compacto padrão IEEE</span>
+                </label>
+                <label class="mode-card">
+                  <input type="radio" name="mode" value="corporate-report" />
+                  <strong>Relatório Corporativo</strong>
+                  <span>Capítulos, tabelas longas e cabeçalhos</span>
+                </label>
+                <label class="mode-card">
+                  <input type="radio" name="mode" value="custom-template" />
+                  <strong>Template Externo</strong>
+                  <span>Herda estilos de um <code>.docx</code> próprio</span>
+                </label>
+              </div>
+
+              <div id="template-wrap" class="field-group hidden">
+                <label for="input-template-path">Arquivo <code>.docx</code> de referência (<code>--template</code>)</label>
+                <div class="input-with-btn">
+                  <input
+                    id="input-template-path"
+                    type="text"
+                    placeholder="/caminho/para/modelo.docx"
+                    autocomplete="off"
+                  />
+                  <button id="btn-pick-template" class="btn secondary" type="button">
+                    Escolher .docx
+                  </button>
+                </div>
+              </div>
+
+              <div class="toggles">
+                <label class="toggle">
+                  <input id="opt-run-tex" type="checkbox" checked />
+                  <span>Executar motor TeX (LuaLaTeX) para contadores <code>.aux</code>, bibliografia e TikZ</span>
+                </label>
+                <label class="toggle">
+                  <input id="opt-install-pkgs" type="checkbox" />
+                  <span>Instalar pacotes CTAN faltantes sob demanda (somente projetos confiáveis)</span>
+                </label>
+                <label class="toggle">
+                  <input id="opt-save-report" type="checkbox" checked />
+                  <span>Salvar relatório técnico <code>report-schema v2</code> (<code>.report.v2.json</code>)</span>
+                </label>
+              </div>
+
+              <div class="compile-actions">
+                <button id="btn-compile" class="btn primary large" type="button">
+                  Compilar para DOCX
+                </button>
+                <span id="compile-status-text" class="status-note">
+                  Selecione um arquivo .tex para iniciar.
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- PROGRESSO DO PIPELINE -->
+          <div class="card">
+            <div class="card-header">
+              <h2>3. Progresso do Pipeline</h2>
+              <span id="total-time-badge" class="badge neutral">—</span>
+            </div>
+            <ol class="stages" id="stages-list">
+              <li class="stage idle" data-stage="preparing">
+                <span class="stage-dot"></span>
+                <div>
+                  <strong>Preparação</strong>
+                  <p class="stage-msg">Aguardando entrada.</p>
+                </div>
+                <span class="stage-time">—</span>
+              </li>
+              <li class="stage idle" data-stage="frontend">
+                <span class="stage-dot"></span>
+                <div>
+                  <strong>Motor TeX, Gráficos &amp; Frontend → IR</strong>
+                  <p class="stage-msg">LuaLaTeX (.aux/.bbl), TikZ/PGFPlots e IR v1.</p>
+                </div>
+                <span class="stage-time">—</span>
+              </li>
+              <li class="stage idle" data-stage="emission">
+                <span class="stage-dot"></span>
+                <div>
+                  <strong>Emissor OOXML &amp; OMML</strong>
+                  <p class="stage-msg">Geração de .docx editável com equações OMML e campos Word.</p>
+                </div>
+                <span class="stage-time">—</span>
+              </li>
+              <li class="stage idle" data-stage="validation">
+                <span class="stage-dot"></span>
+                <div>
+                  <strong>Validação Nativa OPC (Tier 0)</strong>
+                  <p class="stage-msg">Verificação de integridade ZIP, XML e relacionamentos.</p>
+                </div>
+                <span class="stage-time">—</span>
+              </li>
+            </ol>
+          </div>
+
+          <!-- RESULTADO / PREVIEW NÍVEL A (ADR 0004) -->
+          <div id="result-card" class="card hidden">
+            <div class="card-header">
+              <h2>Resultado da Compilação</h2>
+              <span id="opc-badge" class="badge ok">OPC Tier 0 OK</span>
+            </div>
+            <div class="metrics-row">
+              <div class="metric">
+                <span class="metric-label">Blocos IR</span>
+                <strong id="m-blocks">0</strong>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Equações OMML</span>
+                <strong id="m-equations">0</strong>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Rótulos .aux</span>
+                <strong id="m-labels">0</strong>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Figuras</span>
+                <strong id="m-figures">0</strong>
+              </div>
+              <div class="metric">
+                <span class="metric-label">Tamanho DOCX</span>
+                <strong id="m-bytes">0 KB</strong>
+              </div>
+            </div>
+            <p id="result-paths" class="mono-path"></p>
+            <div class="btn-row">
+              <button id="btn-open-docx" class="btn primary" type="button">Abrir DOCX</button>
+              <button id="btn-open-pdf" class="btn secondary hidden" type="button">
+                Abrir PDF de referência
+              </button>
+              <button id="btn-open-folder" class="btn secondary" type="button">
+                Abrir pasta de saída
+              </button>
+              <button id="btn-goto-diags" class="btn secondary" type="button">
+                Ver diagnósticos
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ABA 2: DIAGNÓSTICOS CLICÁVEIS -->
+        <section id="tab-diagnostics" class="tab-panel">
+          <div class="grid-diag">
+            <div class="card">
+              <div class="card-header">
+                <h2>Painel de Diagnósticos</h2>
+                <div class="filter-row" id="diag-filters">
+                  <button class="chip active" data-filter="all" type="button">Todos</button>
+                  <button class="chip" data-filter="error" type="button">Erros</button>
+                  <button class="chip" data-filter="warning" type="button">Avisos</button>
+                  <button class="chip" data-filter="info" type="button">Info</button>
+                </div>
+              </div>
+              <div id="diag-list" class="diag-list">
+                <p class="empty-state">
+                  Nenhum diagnóstico registrado ainda. Execute uma compilação para inspecionar avisos e sugestões.
+                </p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Inspetor de Código-Fonte</h2>
+                <button id="btn-open-source-file" class="btn secondary small hidden" type="button">
+                  Abrir no editor
+                </button>
+              </div>
+              <p id="snippet-file" class="mono-path">
+                Clique em qualquer diagnóstico com arquivo e linha para visualizar o trecho correspondente.
+              </p>
+              <div id="snippet-view" class="snippet-view">
+                <p class="empty-state">Sem trecho selecionado.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ABA 3: ASSISTENTE DE AMBIENTE -->
+        <section id="tab-environment" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2>Diagnóstico de Ferramentas do Sistema</h2>
+              <button id="btn-refresh-env" class="btn secondary small" type="button">
+                Reverificar
+              </button>
+            </div>
+            <p id="env-summary" class="status-note">Consultando ambiente...</p>
+            <table class="env-table">
+              <thead>
+                <tr>
+                  <th>Ferramenta</th>
+                  <th>Papel</th>
+                  <th>Status</th>
+                  <th>Caminho detectado</th>
+                </tr>
+              </thead>
+              <tbody id="env-tools-body"></tbody>
+            </table>
+          </div>
+
+          <div class="grid-two">
+            <div class="card">
+              <h2>Fontes Computer Modern Unicode (CMU)</h2>
+              <p class="status-note">
+                Essenciais para que o Microsoft Word renderize a mesma tipografia dos PDFs gerados pelo LaTeX (fidelidade 1:1).
+              </p>
+              <p id="cmu-status" class="mono-path">Verificando fontes...</p>
+              <div class="btn-row">
+                <button id="btn-install-cmu" class="btn primary" type="button">
+                  Instalar fontes CMU (1 clique)
+                </button>
+              </div>
+              <pre id="cmu-output" class="console-box hidden"></pre>
+            </div>
+
+            <div class="card">
+              <h2>Assistente TinyTeX (Motor LaTeX leve)</h2>
+              <p class="status-note">
+                Instala o TinyTeX-1 no perfil pessoal sem <code>sudo</code>, com verificação SHA-256 dos artefatos oficiais e sem sobrescrever distribuições existentes.
+              </p>
+              <div class="btn-row">
+                <button id="btn-tinytex-plan" class="btn secondary" type="button">
+                  Consultar plano (dry-run)
+                </button>
+                <button id="btn-tinytex-install" class="btn primary" type="button">
+                  Instalar TinyTeX
+                </button>
+              </div>
+              <pre id="tinytex-output" class="console-box hidden"></pre>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

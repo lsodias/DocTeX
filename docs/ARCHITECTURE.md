@@ -18,7 +18,7 @@ A engenharia do DocTeX se apoia em seis decisões fundamentais que diferenciam o
    - **Sem hifenização automática forçada:** o emissor não grava `<w:autoHyphenation/>` em `word/settings.xml`, respeitando a convenção editorial do Microsoft Word.
    - **Abertura limpa no Microsoft Word:** o emissor não grava `<w:updateFields w:val="true"/>` nem `w:dirty="true"` nos campos; em vez disso, pré-calcula os valores em cache (`SEQ`, `REF`, `TOC`, `LOF`, `LOT`) a partir do `.aux`, evitando o alerta de segurança de "referências externas" ao abrir o documento. Ainda assim, todos os campos permanecem 100% dinâmicos ao atualizar via `F9`.
 5. **Saída nativa e editável:** matemática é emitida como **OMML nativo** (`m:oMath` / `m:oMathPara`), referências cruzadas como campos **`SEQ` + `Bookmark` + `REF`**, sumários como campos **`TOC`** e diagramas programáticos como **`asvg:svgBlip` vetorial + fallback PNG 2×**.
-6. **Mesmo núcleo na CLI e no futuro Desktop:** toda a lógica de compilação reside em `core/`. A interface CLI (`core/cli`) e o aplicativo gráfico planejado (`desktop/`, Tauri v2) são apenas consumidores da mesma biblioteca Rust.
+6. **Mesmo núcleo na CLI e no Desktop:** toda a lógica de compilação reside em `core/`. A interface CLI (`core/cli`) e o aplicativo gráfico multiplataforma (`desktop/`, Tauri v2 — [ADR 0004](adr/0004-desktop-architecture-and-preview.md)) consomem diretamente a mesma biblioteca Rust.
 
 ---
 
