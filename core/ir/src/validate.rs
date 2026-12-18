@@ -203,6 +203,38 @@ fn validate_block(block: &Block, path: &str, errors: &mut Vec<ValidationError>) 
         Block::PageBreak { span } | Block::GeneratedList { span, .. } => {
             validate_span(span.as_ref(), path, errors);
         }
+        Block::Callout {
+            title,
+            frame_color,
+            bg_color,
+            body,
+            span,
+            ..
+        } => {
+            if let Some(t) = title {
+                validate_inlines(t, &format!("{path}.title"), errors);
+            }
+            if let Some(hex) = frame_color
+                && !is_valid_hex_color(hex)
+            {
+                errors.push(ValidationError {
+                    path: format!("{path}.frame_color"),
+                    message: format!("cor hexadecimal inválida (esperados 6 dígitos RGB): '{hex}'"),
+                });
+            }
+            if let Some(hex) = bg_color
+                && !is_valid_hex_color(hex)
+            {
+                errors.push(ValidationError {
+                    path: format!("{path}.bg_color"),
+                    message: format!("cor hexadecimal inválida (esperados 6 dígitos RGB): '{hex}'"),
+                });
+            }
+            for (i, b) in body.iter().enumerate() {
+                validate_block(b, &format!("{path}.body[{i}]"), errors);
+            }
+            validate_span(span.as_ref(), path, errors);
+        }
     }
 }
 

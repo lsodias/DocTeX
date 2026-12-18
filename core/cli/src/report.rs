@@ -34,7 +34,7 @@ impl Metrics {
                         self.visit(item);
                     }
                 }
-                Block::Theorem { title, body, .. } => {
+                Block::Theorem { title, body, .. } | Block::Callout { title, body, .. } => {
                     self.inlines(title.as_deref().unwrap_or_default());
                     self.visit(body);
                 }

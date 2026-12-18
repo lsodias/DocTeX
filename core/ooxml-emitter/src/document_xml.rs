@@ -6,6 +6,7 @@
 //! `emit_inlines`, `emit_simple_paragraph`) e a montagem final de `word/document.xml`.
 
 use crate::elements::{
+    callouts::emit_callout_block,
     fields::{emit_cross_ref_field, emit_mark_rpr, emit_text_run, emit_text_run_styled},
     figures::emit_figure_block,
     math::{emit_aligned_equation_table, emit_numbered_equation_table, is_align_math_block},
@@ -747,6 +748,24 @@ pub(crate) fn emit_block(
             state.has_emitted_content_before = true;
             emit_generated_list_block(state, *kind, title.as_deref(), out);
             state.suppress_next_parindent = true;
+        }
+        Block::Callout {
+            title,
+            frame_color,
+            bg_color,
+            label,
+            body,
+            ..
+        } => {
+            emit_callout_block(
+                state,
+                title.as_deref(),
+                frame_color.as_deref(),
+                bg_color.as_deref(),
+                label.as_deref(),
+                body,
+                out,
+            );
         }
     }
 }

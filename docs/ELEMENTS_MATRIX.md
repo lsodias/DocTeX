@@ -16,7 +16,7 @@ Painel vivo de cobertura das **38 unidades modulares** (4 módulos de núcleo tr
 | **C1** | Léxico, Pré-processamento, Inclusões e Estado TeX | 🟡 | `core/frontend-tex/src/{preprocess,macros,report_directives,colors_and_tables}.rs` | Expandir condicionais `\if...`, `\def` e `sourcepos` por arquivo |
 | **C2** | Máquina de Modos TeX e Primitivas de Caixa | 🟡 | `core/frontend-tex/src/frontend.rs` (`trait TexFrontend`), `core/math-omml/` | Evoluir digestor nativo plugável e caixas (`\parbox`, `\mbox`, `\phantom`) |
 | **C3** | Registro de Contadores, Âncoras e Resolução Multi-passagem | 🟢 | `core/tex-runner/src/{runner,aux_parser,bbl_parser,layout_probe}.rs` | Estender leitura para `.ind`, `.gls`, `.loa`, `.thm`, `.out`; Issue #10 (TinyTeX) |
-| **C4** | Empacotador OOXML/OPC, Estilos e `WriterState` | 🟢 | `core/ooxml-emitter/src/{emitter,parts,template,document_xml}.rs` | Issue #9 (validador OPC nativo), Issue #12 (hardening `--template`), Issue #13 (`validate`/`--json`) |
+| **C4** | Empacotador OOXML/OPC, Estilos e `WriterState` | 🟢 | `core/ooxml-emitter/src/{emitter,parts,template,validator,document_xml}.rs` | Validador OPC nativo (#9), hardening `--template` (#12) e `validate`/`--json`/v2 (#13) concluídos |
 
 ---
 
@@ -41,7 +41,7 @@ Painel vivo de cobertura das **38 unidades modulares** (4 módulos de núcleo tr
 | **M10** | Numeração de Linhas (`lineno`) e Sobreposições (marcas d'água) | ⬜ | — | `w:lnNumType` em `w:sectPr` e marcas d'água em cabeçalho |
 | **M11** | Listas (Itemizadas, Numeradas, Definição e Tarefas) | 🟡 | `ooxml-emitter/src/document_xml.rs`, `parts.rs` (`numbering.xml`) | `itemize`/`enumerate` prontos; adicionar `description`, aninhamento multi-nível e tarefas |
 | **M12** | Citações em Bloco, Epígrafes e Verso (`LineBlock`) | 🟡 | `ooxml-emitter/src/template.rs` (`Quote`) | Adicionar `quotation`, epígrafes locais, verso e callouts |
-| **M13** | Caixas de Destaque, Contentores e `minipage` (`tcolorbox`, `\fbox`) | ⬜ | — | Parágrafos com borda/sombreamento ou tabelas 1×1 |
+| **M13** | Caixas de Destaque, Contentores e `minipage` (`tcolorbox`, `\fbox`) | ✅ | `frontend-tex/src/elements/callouts.rs`, `ooxml-emitter/src/elements/callouts.rs` | `tcolorbox`, `mdframed`, `framed`, `shaded` e `\fbox` com título, `colback`/`colframe` e blocos aninhados (falta `minipage` lado a lado) |
 | **M14** | Teoremas, Definições, Provas e Ambientes Formais | ✅ | `frontend-tex/src/elements/theorems.rs`, `ooxml-emitter/src/document_xml.rs` | `amsthm`, `SEQ Theorem`, QED `□`; adicionar `w:keepLines` e `.thm` |
 | **M15** | Código-Fonte, Verbais e Realce Sintático (`listings`/`minted`) | 🟡 | `ooxml-emitter/src/document_xml.rs` (`CodeBlock`) | Blocos `listings`/`minted`, indentação mínima relativa e `.lol` |
 | **M16** | Algoritmos e Pseudocódigo (`algorithm2e` + `.loa`) | ⬜ | — | Tabela/parágrafos numerados com OMML inline e `.loa` |

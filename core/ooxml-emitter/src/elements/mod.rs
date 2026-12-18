@@ -9,6 +9,7 @@
 //! - [`tables`]: M05a / M05b — grelhas 2D, `vMerge`/`gridSpan`, `booktabs`, `longtable` e `tabularx`.
 //! - [`fields`]: M01c / M20 / M21 — campos `SEQ`/`REF`, bookmarks e runs de texto/cores.
 
+pub(crate) mod callouts;
 pub(crate) mod fields;
 pub(crate) mod figures;
 pub(crate) mod math;
