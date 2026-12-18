@@ -22,7 +22,7 @@ pub enum Token {
 fn is_text_preserving_command(cmd: &str) -> bool {
     matches!(
         cmd,
-        "text" | "textrm" | "textbf" | "textit" | "mbox" | "operatorname"
+        "text" | "textrm" | "textbf" | "textit" | "mbox" | "operatorname" | "operatorname*"
     )
 }
 
@@ -53,6 +53,10 @@ pub fn tokenize(input: &str) -> Vec<Token> {
                             } else {
                                 break;
                             }
+                        }
+                        if name == "operatorname" && matches!(chars.peek(), Some('*')) {
+                            chars.next();
+                            name.push('*');
                         }
                         let is_text_cmd = is_text_preserving_command(&name);
                         tokens.push(Token::Command(name));

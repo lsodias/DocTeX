@@ -1,8 +1,9 @@
-//! Orquestração do pipeline Frontend TeX v1:
-//! `tex-runner` (ground truth `.aux`/`.bbl`) + pré-processador + Pandoc AST → IR Canônica validada.
+//! Orquestração do pipeline Frontend TeX:
+//! `tex-runner` (ground truth `.aux`/`.bbl`) + pré-processador (`\input`, macros)
+//! + externalização gráfica + [`TexFrontend`] plugável → IR Canônica validada.
 
-use crate::pandoc::{find_pandoc, pandoc_ast_to_ir, run_pandoc_ast};
-use crate::preprocess::preprocess_tex;
+use crate::frontend::{FrontendInput, PandocFrontend, TexFrontend};
+use crate::preprocess::preprocess_tex_with_options;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
@@ -20,7 +21,9 @@ static ASSET_DIR_SEQ: AtomicU64 = AtomicU64::new(1);
 pub struct FrontendConfig {
     /// Executa `LuaLaTeX` real antes do parsing para obter `.aux`/`.bbl` (padrão: `true`).
     pub run_tex_engine: bool,
-    /// Externaliza e vetoriza blocos TikZ/PGFPlots/tikz-cd para SVG + PNG 2x (padrão: `true`).
+    /// Expande macros personalizadas (`\newcommand`, `\renewcommand`, `\providecommand`, `\DeclareMathOperator`) antes do frontend (padrão: `true`).
+    pub expand_macros: bool,
+    /// Externaliza e vetoriza blocos TikZ/PGFPlots/tikz-cd para SVG + PNG (padrão: `true`).
     pub externalize_graphics: bool,
     pub runner: RunnerConfig,
     pub graphics: GraphicsConfig,
@@ -33,6 +36,7 @@ impl Default for FrontendConfig {
     fn default() -> Self {
         Self {
             run_tex_engine: true,
+            expand_macros: true,
             externalize_graphics: true,
             runner: RunnerConfig::default(),
             graphics: GraphicsConfig::default(),
@@ -50,6 +54,10 @@ pub enum FrontendError {
     Graphics(GraphicsError),
     PandocNotFound,
     PandocFailed(String),
+    BackendFailed {
+        backend: &'static str,
+        message: String,
+    },
     InvalidIr(Vec<ValidationError>),
 }
 
@@ -63,6 +71,9 @@ impl fmt::Display for FrontendError {
                 write!(f, "pandoc não encontrado no PATH nem nos diretórios padrão")
             }
             Self::PandocFailed(msg) => write!(f, "erro ao executar pandoc: {msg}"),
+            Self::BackendFailed { backend, message } => {
+                write!(f, "erro no frontend '{backend}': {message}")
+            }
             Self::InvalidIr(errs) => {
                 let joined = errs
                     .iter()
@@ -95,14 +106,25 @@ impl From<GraphicsError> for FrontendError {
     }
 }
 
-/// Compila um projeto `.tex` até a **Representação Intermediária Canônica (`Document`)**,
-/// já enriquecida com `.aux`/`.bbl`, gráficos vetorizados e validada pelas invariantes da IR.
+/// Compila um projeto `.tex` até a **Representação Intermediária Canônica (`Document`)**
+/// utilizando o frontend padrão ([`PandocFrontend`]), já enriquecida com `.aux`/`.bbl`,
+/// expansão de macros, gráficos vetorizados e validada pelas invariantes da IR.
 pub fn compile_tex_to_ir(
     tex_file: &Path,
     config: &FrontendConfig,
 ) -> Result<Document, FrontendError> {
-    let pandoc_bin =
-        find_pandoc(config.pandoc_override.as_deref()).ok_or(FrontendError::PandocNotFound)?;
+    let frontend = PandocFrontend::new(config.pandoc_override.clone());
+    compile_tex_to_ir_with_frontend(tex_file, config, &frontend)
+}
+
+/// Compila um projeto `.tex` até a **Representação Intermediária Canônica (`Document`)**
+/// utilizando qualquer implementação plugável de [`TexFrontend`].
+pub fn compile_tex_to_ir_with_frontend<F: TexFrontend + ?Sized>(
+    tex_file: &Path,
+    config: &FrontendConfig,
+    frontend: &F,
+) -> Result<Document, FrontendError> {
+    frontend.check_available()?;
 
     let (labels, citations, bibliography, layout, tex_diags) = if config.run_tex_engine {
         let run = run_tex_ground_truth(tex_file, &config.runner)?;
@@ -123,13 +145,13 @@ pub fn compile_tex_to_ir(
         )
     };
 
-    let preprocessed = preprocess_tex(tex_file)?;
+    let preprocessed = preprocess_tex_with_options(tex_file, config.expand_macros)?;
     let working_dir = tex_file
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
 
-    let (tex_for_pandoc, compiled_graphics, gfx_diags) = if config.externalize_graphics {
+    let (tex_for_frontend, compiled_graphics, gfx_diags) = if config.externalize_graphics {
         let asset_dir = config.asset_dir.clone().unwrap_or_else(|| {
             let seq = ASSET_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
             let nanos = SystemTime::now()
@@ -147,23 +169,29 @@ pub fn compile_tex_to_ir(
         (preprocessed.content, BTreeMap::new(), Vec::new())
     };
 
-    let ast = run_pandoc_ast(&pandoc_bin, &tex_for_pandoc, working_dir)
-        .map_err(FrontendError::PandocFailed)?;
-
-    let mut doc = pandoc_ast_to_ir(
-        &ast,
-        &labels,
-        &citations,
-        &compiled_graphics,
+    let input = FrontendInput {
+        tex_content: &tex_for_frontend,
         working_dir,
-        preprocessed.document_class,
-        preprocessed.uses_booktabs,
-    );
-    doc.bibliography = bibliography;
-    doc.metadata.layout = layout;
+        document_class: preprocessed.document_class.as_deref(),
+        uses_booktabs: preprocessed.uses_booktabs,
+        labels: &labels,
+        citations: &citations,
+        compiled_graphics: &compiled_graphics,
+    };
+
+    let mut doc = frontend.parse_to_ir(&input)?;
+    if doc.labels.is_empty() && !labels.is_empty() {
+        doc.labels = labels;
+    }
+    if doc.bibliography.is_empty() && !bibliography.is_empty() {
+        doc.bibliography = bibliography;
+    }
+    if doc.metadata.layout.is_none() {
+        doc.metadata.layout = layout;
+    }
     reconcile_floats_with_aux_pages(&mut doc);
 
-    // Preserva ordem de diagnósticos: TeX Runner -> Pré-processador -> Gráficos -> Pandoc Adapter
+    // Preserva ordem de diagnósticos: TeX Runner -> Pré-processador -> Gráficos -> Frontend
     let mut all_diags = tex_diags;
     all_diags.extend(preprocessed.diagnostics);
     all_diags.extend(gfx_diags);
