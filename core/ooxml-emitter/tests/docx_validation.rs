@@ -1,8 +1,9 @@
 use std::io::{Cursor, Read, Write};
 use std::process::{Command, Stdio};
 use tex2docx_ir::{
-    Author, BibliographyEntry, Block, Document, Inline, LabelEntry, LabelKind, Metadata, RefKind,
-    TableCell, TableRow, TextAlign, TextMark, make_bookmark_id,
+    Author, BibliographyEntry, Block, Document, GeneratedListKind, HeaderFooterConfig, Inline,
+    LabelEntry, LabelKind, LayoutMetadata, Metadata, RefKind, TableCell, TableRow, TextAlign,
+    TextMark, make_bookmark_id,
 };
 use tex2docx_ooxml_emitter::emit_docx_bytes;
 use zip::ZipArchive;
@@ -243,4 +244,159 @@ fn emits_valid_opc_docx_where_every_xml_part_passes_xmllint() {
     assert!(doc_xml_text.contains("<w:hyperlink r:id=\"rId7\""));
     assert!(doc_xml_text.contains("<w:footnoteReference w:id=\"1\""));
     assert!(rels_text.contains("https://example.org/docs?a=1&amp;b=2"));
+}
+
+#[test]
+fn emits_report_with_chapters_toc_lof_lot_page_break_and_fancyhdr() {
+    let mut doc = Document::new();
+    doc.metadata = Metadata {
+        title: vec![Inline::plain("Relatório Corporativo 2026")],
+        language: Some("pt-BR".to_string()),
+        document_class: Some("report".to_string()),
+        layout: Some(LayoutMetadata {
+            chapter_name: Some("Capítulo".to_string()),
+            contents_name: Some("Sumário".to_string()),
+            list_figures_name: Some("Lista de Figuras".to_string()),
+            list_tables_name: Some("Lista de Tabelas".to_string()),
+            header_footer: Some(HeaderFooterConfig {
+                header_left: Some("Relatório Corporativo".to_string()),
+                header_center: None,
+                header_right: Some(r"\leftmark".to_string()),
+                footer_left: Some("Uso Interno".to_string()),
+                footer_center: None,
+                footer_right: Some(r"Página \thepage\ de \pageref{LastPage}".to_string()),
+                header_rule: true,
+                footer_rule: true,
+                suppress_footer: false,
+            }),
+            ..LayoutMetadata::default()
+        }),
+        ..Metadata::default()
+    };
+
+    for (key, kind, num) in [
+        ("ch:intro", LabelKind::Section, "1"),
+        ("sec:contexto", LabelKind::Section, "1.1"),
+        ("ch:res", LabelKind::Section, "2"),
+        ("tab:kpis", LabelKind::Table, "1"),
+    ] {
+        doc.labels.insert(
+            key.to_string(),
+            LabelEntry {
+                bookmark_id: make_bookmark_id(key),
+                kind,
+                counter_name: kind.default_word_seq_name().map(str::to_string),
+                resolved_number: num.to_string(),
+                resolved_page: Some(1),
+                title: None,
+            },
+        );
+    }
+
+    doc.blocks = vec![
+        Block::GeneratedList {
+            kind: GeneratedListKind::TableOfContents,
+            title: None,
+            span: None,
+        },
+        Block::GeneratedList {
+            kind: GeneratedListKind::ListOfFigures,
+            title: None,
+            span: None,
+        },
+        Block::GeneratedList {
+            kind: GeneratedListKind::ListOfTables,
+            title: None,
+            span: None,
+        },
+        Block::PageBreak { span: None },
+        Block::Heading {
+            level: 1,
+            numbered: true,
+            label: Some("ch:intro".to_string()),
+            content: vec![Inline::plain("Introdução")],
+            span: None,
+        },
+        Block::Heading {
+            level: 2,
+            numbered: true,
+            label: Some("sec:contexto".to_string()),
+            content: vec![Inline::plain("Contexto")],
+            span: None,
+        },
+        Block::Table {
+            label: Some("tab:kpis".to_string()),
+            caption: Some(vec![Inline::plain("Indicadores principais")]),
+            booktabs: true,
+            rows: vec![TableRow {
+                is_header: true,
+                cells: vec![TableCell {
+                    colspan: 1,
+                    rowspan: 1,
+                    align: TextAlign::Left,
+                    blocks: vec![Block::Paragraph {
+                        style: None,
+                        content: vec![Inline::plain("KPI")],
+                        span: None,
+                    }],
+                }],
+            }],
+            span: None,
+        },
+        Block::Heading {
+            level: 1,
+            numbered: true,
+            label: Some("ch:res".to_string()),
+            content: vec![Inline::plain("Resultados")],
+            span: None,
+        },
+    ];
+
+    let emitted = emit_docx_bytes(&doc).expect("emissão DOCX de relatório deve funcionar");
+    assert!(emitted.diagnostics.is_empty());
+
+    let mut archive = ZipArchive::new(Cursor::new(emitted.bytes)).expect("ZIP deve ser válido");
+    let mut doc_xml = String::new();
+    let mut header_xml = String::new();
+    let mut footer_xml = String::new();
+    let mut rels_xml = String::new();
+    let mut content_types = String::new();
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry.name().expect("nome válido").into_owned();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        assert_xml_valid(&name, &buf);
+        match name.as_str() {
+            "word/document.xml" => doc_xml = String::from_utf8(buf).unwrap(),
+            "word/header1.xml" => header_xml = String::from_utf8(buf).unwrap(),
+            "word/footer1.xml" => footer_xml = String::from_utf8(buf).unwrap(),
+            "word/_rels/document.xml.rels" => rels_xml = String::from_utf8(buf).unwrap(),
+            "[Content_Types].xml" => content_types = String::from_utf8(buf).unwrap(),
+            _ => {}
+        }
+    }
+
+    assert!(!header_xml.is_empty(), "word/header1.xml deve ser emitido");
+    assert!(content_types.contains("/word/header1.xml"));
+    assert!(rels_xml.contains(r#"Target="header1.xml""#));
+    assert!(doc_xml.contains("<w:headerReference w:type=\"default\""));
+    assert!(doc_xml.contains(r#"<w:br w:type="page"/>"#));
+    assert!(doc_xml.contains("<w:pageBreakBefore/>"));
+    assert!(doc_xml.contains(r#"TOC \o &quot;1-3&quot; \h \z \u"#));
+    assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Figure&quot;"#));
+    assert!(doc_xml.contains(r#"TOC \h \z \c &quot;Table&quot;"#));
+    assert!(doc_xml.contains(r#"<w:outlineLvl w:val="9"/>"#));
+    assert!(doc_xml.contains("Capítulo "));
+    assert!(doc_xml.contains("Indicadores principais"));
+
+    assert!(header_xml.contains("Relatório Corporativo"));
+    assert!(header_xml.contains("STYLEREF 1"));
+    assert!(header_xml.contains(r#"<w:bottom w:val="single""#));
+
+    assert!(footer_xml.contains("Uso Interno"));
+    assert!(footer_xml.contains(" PAGE "));
+    assert!(footer_xml.contains(" NUMPAGES "));
+    assert!(footer_xml.contains(r#"<w:top w:val="single""#));
 }

@@ -2,8 +2,9 @@
 
 use crate::document_xml::build_document_xml;
 use crate::parts::{
-    content_types_xml, document_rels_xml, font_table_xml, footer_page_number_xml, footnotes_xml,
-    numbering_xml, root_rels_xml, settings_xml,
+    content_types_xml_with_header, document_rels_xml_with_header, font_table_xml, footer_empty_xml,
+    footer_fancy_xml, footer_page_number_xml, footnotes_xml, header_fancy_xml, numbering_xml,
+    root_rels_xml, settings_xml,
 };
 use crate::template::{ResolvedTemplate, StyleProfile};
 use std::fmt;
@@ -97,12 +98,27 @@ pub fn emit_docx_bytes_with_config(
     let mut zip = ZipWriter::new(cursor);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
-    write_entry(&mut zip, "[Content_Types].xml", &content_types_xml(), opts)?;
+    let hf_cfg = doc
+        .metadata
+        .layout
+        .as_ref()
+        .and_then(|l| l.header_footer.as_ref());
+
+    write_entry(
+        &mut zip,
+        "[Content_Types].xml",
+        &content_types_xml_with_header(built.header_rel_id.is_some()),
+        opts,
+    )?;
     write_entry(&mut zip, "_rels/.rels", &root_rels_xml(), opts)?;
     write_entry(
         &mut zip,
         "word/_rels/document.xml.rels",
-        &document_rels_xml(&built.hyperlinks, &built.media_assets),
+        &document_rels_xml_with_header(
+            &built.hyperlinks,
+            &built.media_assets,
+            built.header_rel_id.as_deref(),
+        ),
         opts,
     )?;
     write_entry(
@@ -124,15 +140,35 @@ pub fn emit_docx_bytes_with_config(
         &footnotes_xml(&built.footnotes),
         opts,
     )?;
-    write_entry(
-        &mut zip,
-        "word/footer1.xml",
-        &footer_page_number_xml(
+    if built.header_rel_id.is_some()
+        && let Some(hf) = hf_cfg
+    {
+        write_entry(
+            &mut zip,
+            "word/header1.xml",
+            &header_fancy_xml(
+                hf,
+                &resolved_template.body_font,
+                resolved_template.body_font_size_hp,
+                resolved_template.content_width_twips,
+            ),
+            opts,
+        )?;
+    }
+    let footer_xml = match hf_cfg {
+        Some(hf) if hf.has_custom_footer() => footer_fancy_xml(
+            hf,
+            &resolved_template.body_font,
+            resolved_template.body_font_size_hp,
+            resolved_template.content_width_twips,
+        ),
+        Some(hf) if hf.suppress_footer => footer_empty_xml(),
+        _ => footer_page_number_xml(
             &resolved_template.body_font,
             resolved_template.body_font_size_hp,
         ),
-        opts,
-    )?;
+    };
+    write_entry(&mut zip, "word/footer1.xml", &footer_xml, opts)?;
     write_entry(
         &mut zip,
         "word/fontTable.xml",

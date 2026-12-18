@@ -2,9 +2,9 @@ use serde_json::Value;
 use std::path::PathBuf;
 use tex2docx_ir::{
     Author, BibliographyEntry, Block, Diagnostic, DiagnosticSeverity, Document, FigureAssets,
-    Inline, LabelEntry, LabelKind, LayoutMetadata, Metadata, RefKind, SCHEMA_VERSION_V1,
-    SourceSpan, TableCell, TableRow, TextAlign, TextMark, is_valid_word_bookmark_id,
-    make_bookmark_id, validate_document,
+    GeneratedListKind, HeaderFooterConfig, Inline, LabelEntry, LabelKind, LayoutMetadata, Metadata,
+    RefKind, SCHEMA_VERSION_V1, SourceSpan, TableCell, TableRow, TextAlign, TextMark,
+    is_valid_word_bookmark_id, make_bookmark_id, validate_document,
 };
 
 fn load_ir_schema() -> Value {
@@ -62,6 +62,21 @@ fn build_full_sample_document() -> Document {
             figure_name: Some("Figure".to_string()),
             table_name: Some("Table".to_string()),
             references_name: Some("References".to_string()),
+            chapter_name: Some("Capítulo".to_string()),
+            contents_name: Some("Sumário".to_string()),
+            list_figures_name: Some("Lista de Figuras".to_string()),
+            list_tables_name: Some("Lista de Tabelas".to_string()),
+            header_footer: Some(HeaderFooterConfig {
+                header_left: Some("Relatório Técnico".to_string()),
+                header_center: None,
+                header_right: Some(r"\leftmark".to_string()),
+                footer_left: Some("DocTeX".to_string()),
+                footer_center: None,
+                footer_right: Some(r"Página \thepage".to_string()),
+                header_rule: true,
+                footer_rule: false,
+                suppress_footer: false,
+            }),
         }),
     };
 
@@ -249,6 +264,22 @@ fn build_full_sample_document() -> Document {
             label: None,
             span: None,
         },
+        Block::GeneratedList {
+            kind: GeneratedListKind::TableOfContents,
+            title: Some("Sumário".to_string()),
+            span: None,
+        },
+        Block::GeneratedList {
+            kind: GeneratedListKind::ListOfFigures,
+            title: None,
+            span: None,
+        },
+        Block::GeneratedList {
+            kind: GeneratedListKind::ListOfTables,
+            title: None,
+            span: None,
+        },
+        Block::PageBreak { span: None },
     ];
 
     doc.bibliography = vec![BibliographyEntry {

@@ -3,11 +3,12 @@
 //! e extração de diretivas de documento.
 
 use crate::macros::expand_custom_macros;
+use crate::report_directives::extract_header_footer_config;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use tex2docx_ir::{Diagnostic, DiagnosticSeverity, SourceSpan};
+use tex2docx_ir::{Diagnostic, DiagnosticSeverity, HeaderFooterConfig, SourceSpan};
 
 /// Resultado do pré-processamento do projeto `.tex`.
 #[derive(Debug, Clone)]
@@ -15,6 +16,7 @@ pub struct PreprocessedTex {
     pub content: String,
     pub document_class: Option<String>,
     pub uses_booktabs: bool,
+    pub header_footer: Option<HeaderFooterConfig>,
     pub included_files: Vec<PathBuf>,
     pub macros_defined: usize,
     pub macro_expansions: usize,
@@ -67,11 +69,13 @@ pub fn preprocess_tex_with_options(
     let uses_booktabs = content.contains("\\usepackage{booktabs}")
         || content.contains("\\toprule")
         || content.contains("\\midrule");
+    let header_footer = extract_header_footer_config(&content);
 
     Ok(PreprocessedTex {
         content,
         document_class,
         uses_booktabs,
+        header_footer,
         included_files,
         macros_defined,
         macro_expansions,

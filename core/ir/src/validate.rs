@@ -180,6 +180,9 @@ fn validate_block(block: &Block, path: &str, errors: &mut Vec<ValidationError>) 
             }
             validate_span(span.as_ref(), path, errors);
         }
+        Block::PageBreak { span } | Block::GeneratedList { span, .. } => {
+            validate_span(span.as_ref(), path, errors);
+        }
     }
 }
 
