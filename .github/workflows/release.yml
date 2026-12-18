@@ -178,8 +178,12 @@ jobs:
         run: |
           mkdir -p dist-desktop
           find desktop/src-tauri/target -type f \( \
-            -name "*.dmg" -o -name "*.msi" -o -name "*.exe" -o -name "*.deb" -o -name "*.AppImage" \
-          \) ! -path "*/wix/*" ! -path "*/nsis/*-uninstall*" -exec cp {} dist-desktop/ \;
+            -path "*/release/bundle/dmg/*.dmg" -o \
+            -path "*/release/bundle/msi/*.msi" -o \
+            -path "*/release/bundle/nsis/*.exe" -o \
+            -path "*/release/bundle/deb/*.deb" -o \
+            -path "*/release/bundle/appimage/*.AppImage" \
+          \) ! -name "*-uninstall*" -exec cp {} dist-desktop/ \;
           ls -la dist-desktop
 
       - name: Publicar artefatos Desktop
