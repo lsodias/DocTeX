@@ -1,0 +1,7 @@
+# Revisão obrigatória do proprietário em contratos, governança, dependências e CI
+/AGENTS.md @lsodias
+/CLAUDE.md @lsodias
+/.github/ @lsodias
+/schemas/ @lsodias
+/core/Cargo.toml @lsodias
+/core/Cargo.lock @lsodias

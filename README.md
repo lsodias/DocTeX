@@ -31,22 +31,28 @@ No Linux, consulte as dependências e o instalador do Pandoc no
 ao PATH e use o PowerShell. O diagnóstico da CLI verifica LuaLaTeX, dvisvgm
 e Pandoc. Para testar também o BibTeX e os arquivos XML, rode a suíte completa.
 
-## Desenvolvimento em dupla
+## Desenvolvimento colaborativo
 
-Na pasta `core`, comece cada alteração em uma branch própria. Escolha um nome
-que descreva a tarefa.
+O protocolo completo da equipe e dos agentes (**Antigravity**, **Claude Code** e **Codex**)
+está centralizado em [AGENTS.md](AGENTS.md) (importado automaticamente por [CLAUDE.md](CLAUDE.md)).
+
+Antes de iniciar uma tarefa, verifique as [issues](https://github.com/lsodias/DocTeX/issues) e
+os [pull requests abertos](https://github.com/lsodias/DocTeX/pulls), atribua a issue a si e
+crie uma branch dedicada a partir da `main` atualizada (`<tipo>/<issue>-<slug>`):
 
 ```sh
+git fetch origin
 git switch main
-git pull --ff-only
-git switch -c melhoria/referencias
+git pull --ff-only origin main
+git switch -c feat/12-melhoria-referencias
 ```
 
-Depois de editar, execute `cargo test --workspace --locked`. Revise `git status`,
-adicione os arquivos da tarefa com `git add`, faça o commit e envie a branch
-com `git push -u origin HEAD`. Abra um [pull request](https://github.com/lsodias/DocTeX/compare)
-para a outra pessoa revisar. Aguardem os três resultados da
-[integração contínua](https://github.com/lsodias/DocTeX/actions) antes de integrar.
+Em `core/`, execute `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`
+e `cargo test --workspace --locked --no-fail-fast`. Revise `git status`, faça commits
+descritivos em português, envie a branch com `git push -u origin HEAD` e abra um
+[pull request](https://github.com/lsodias/DocTeX/compare) em rascunho preenchendo o template.
+Aguarde os três resultados da [integração contínua](https://github.com/lsodias/DocTeX/actions)
+e a revisão antes de integrar.
 O Linux executa `rustfmt`, `clippy` e a suíte completa. Windows e macOS
 verificam formatação e `clippy`, compilam todos os testes e executam os testes
 de esquema, parsers de AUX/BBL/LOG, pré-processador, extrator gráfico e CLI

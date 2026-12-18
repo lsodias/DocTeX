@@ -1,0 +1,27 @@
+## Resumo
+
+<!-- Descreva objetivamente o que mudou e por quê. -->
+
+- **Issue vinculada:** #
+- **Trilha:** <!-- ex.: trilha:editorial | trilha:qa-opc | trilha:tex-corpus | trilha:desktop -->
+- **Crates / áreas afetadas:** <!-- ex.: core/frontend-tex, core/ooxml-emitter, docs/ -->
+
+## Impacto em contratos e hotspots
+
+- [ ] Sem alteração em `schemas/ir-v1.schema.json` (ou alteração aditiva e retrocompatível validada)
+- [ ] Sem nova dependência em `core/Cargo.toml` (ou dependência justificada abaixo)
+- [ ] Sem arquivos temporários, caches ou caminhos locais de máquina incluídos
+
+## Validação executada
+
+- [ ] `cargo fmt --all -- --check`
+- [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings`
+- [ ] `cargo test --workspace --locked --no-fail-fast` (ou especificar subconjunto por SO)
+- [ ] Validação de integridade dos `.docx` gerados (quando aplicável)
+- [ ] GitHub Actions aprovado em `ubuntu-24.04`, `macos-latest` e `windows-latest`
+
+<!-- Informe aqui a contagem de testes e o sistema operacional usado na validação local. -->
+
+## Limitações conhecidas / verificações não executadas
+
+<!-- Liste explicitamente limitações, pendências ou verificações manuais (ex.: abertura/F9 no Microsoft Word). -->
