@@ -458,3 +458,88 @@ fn cli_templates_abnt_and_ieee_compile_advanced_align_and_vmerge_tables() {
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn cli_compile_expands_custom_macros_and_emits_valid_omml_docx() {
+    let tmp_dir =
+        std::env::temp_dir().join(format!("tex2docx-cli-macros-e2e-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir).unwrap();
+
+    let tex_path = tmp_dir.join("main.tex");
+    let out_docx = tmp_dir.join("out.docx");
+    let report_json = tmp_dir.join("report.json");
+
+    fs::write(
+        &tex_path,
+        r#"\documentclass{article}
+\usepackage{amsmath,amssymb}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\|#1\right\|}
+\renewcommand{\vec}[1]{\mathbf{#1}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\title{Teste de Macros em DOCX}
+\author{Equipe DocTeX}
+\begin{document}
+\maketitle
+\section{Otimização}\label{sec:opt}
+Dado $\vec{x} \in \R^n$ com norma $\norm{\vec{x}}$, resolvemos:
+\begin{equation}\label{eq:argmax}
+\hat{x} = \argmax_{x \in \R^n} f(x)
+\end{equation}
+\end{document}
+"#,
+    )
+    .unwrap();
+
+    let output = Command::new(cli_bin())
+        .arg("compile")
+        .arg(&tex_path)
+        .arg("-o")
+        .arg(&out_docx)
+        .arg("--report")
+        .arg(&report_json)
+        .output()
+        .unwrap();
+
+    assert!(
+        output.status.success(),
+        "tex2docx compile falhou para documento com macros!\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let mut archive = ZipArchive::new(File::open(&out_docx).unwrap()).unwrap();
+    let mut doc_xml = String::new();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry
+            .name()
+            .expect("nome inválido no pacote DOCX")
+            .into_owned();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        if name.ends_with(".xml") || name.ends_with(".rels") {
+            assert_xml_valid(&name, &buf);
+        }
+        if name == "word/document.xml" {
+            doc_xml = String::from_utf8(buf).unwrap();
+        }
+    }
+
+    assert!(doc_xml.contains("<m:limLow>"));
+    assert!(doc_xml.contains("arg\u{2009}max"));
+    assert!(doc_xml.contains('ℝ'));
+    assert!(doc_xml.contains('‖'));
+    assert!(doc_xml.contains("SEQ Equation \\* ARABIC"));
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_json).unwrap()).unwrap();
+    assert_eq!(
+        report.as_array().unwrap().len(),
+        0,
+        "não deveria haver avisos/erros no relatório: {report}"
+    );
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}

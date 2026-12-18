@@ -491,8 +491,35 @@ impl Parser {
             ]));
         }
 
+        // Operadores matemáticos customizados (`\operatorname{...}` e `\operatorname*{...}`)
+        if cmd == "operatorname" || cmd == "operatorname*" {
+            let text = normalize_operator_text(&self.parse_raw_text_arg());
+            let mut node = MathNode::Run {
+                text,
+                style: RunStyle::Plain,
+            };
+            if cmd == "operatorname*" {
+                let mut sub: Option<Box<MathNode>> = None;
+                let mut sup: Option<Box<MathNode>> = None;
+                self.consume_scripts(&mut sub, &mut sup);
+                if let Some(s) = sub {
+                    node = MathNode::LimLow {
+                        base: Box::new(node),
+                        lim: s,
+                    };
+                }
+                if let Some(p) = sup {
+                    node = MathNode::LimUpp {
+                        base: Box::new(node),
+                        lim: p,
+                    };
+                }
+            }
+            return Some(node);
+        }
+
         // Texto e estilos de fonte em modo matemático
-        if matches!(cmd, "text" | "textrm" | "mathrm" | "operatorname" | "mbox") {
+        if matches!(cmd, "text" | "textrm" | "mathrm" | "mbox") {
             let text = self.parse_raw_text_arg();
             return Some(MathNode::Run {
                 text,
@@ -743,6 +770,42 @@ impl Parser {
             let _ = self.consume_braced_ident();
         }
     }
+}
+
+fn normalize_operator_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.peek().copied() {
+                Some(',') => {
+                    chars.next();
+                    out.push('\u{2009}');
+                }
+                Some(':' | ';') => {
+                    chars.next();
+                    out.push('\u{2005}');
+                }
+                Some(' ') => {
+                    chars.next();
+                    out.push(' ');
+                }
+                Some('!') => {
+                    chars.next();
+                }
+                Some('-') => {
+                    chars.next();
+                    out.push('-');
+                }
+                _ => out.push(ch),
+            }
+        } else if ch == '~' {
+            out.push('\u{00A0}');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 fn is_relation_token(tok: &Token) -> bool {

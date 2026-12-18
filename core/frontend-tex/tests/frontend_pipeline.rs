@@ -1,8 +1,14 @@
 use serde_json::Value;
+use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
-use tex2docx_frontend_tex::{FrontendConfig, compile_tex_to_ir, preprocess_tex};
-use tex2docx_ir::{Block, DiagnosticSeverity, Inline, RefKind, TextAlign, validate_document};
+use tex2docx_frontend_tex::{
+    FrontendConfig, FrontendError, FrontendInput, TexFrontend, compile_tex_to_ir,
+    compile_tex_to_ir_with_frontend, preprocess_tex,
+};
+use tex2docx_ir::{
+    Block, DiagnosticSeverity, Document, Inline, RefKind, TextAlign, validate_document,
+};
 
 fn fixture_minimal_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/01-minimal/main.tex")
@@ -269,6 +275,176 @@ Consulte a Seção~\ref{sec:inexistente}.
         "esperado diagnóstico FE001 para referência indefinida: {:?}",
         doc.diagnostics
     );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pluggable_tex_frontend_receives_expanded_macros_and_validates_ir() {
+    struct MockFrontend {
+        captured_tex: RefCell<String>,
+        captured_class: RefCell<Option<String>>,
+    }
+
+    impl TexFrontend for MockFrontend {
+        fn name(&self) -> &'static str {
+            "mock"
+        }
+
+        fn check_available(&self) -> Result<(), FrontendError> {
+            Ok(())
+        }
+
+        fn parse_to_ir(&self, input: &FrontendInput<'_>) -> Result<Document, FrontendError> {
+            *self.captured_tex.borrow_mut() = input.tex_content.to_string();
+            *self.captured_class.borrow_mut() = input.document_class.map(ToString::to_string);
+
+            let mut doc = Document::new();
+            doc.metadata.document_class = input.document_class.map(ToString::to_string);
+            doc.blocks.push(Block::Paragraph {
+                style: None,
+                content: vec![Inline::plain("Conteúdo processado via frontend plugável.")],
+                span: None,
+            });
+            Ok(doc)
+        }
+    }
+
+    let dir = make_temp_project("pluggable-frontend");
+    let macros_tex = dir.join("macros.tex");
+    let main_tex = dir.join("main.tex");
+
+    fs::write(
+        &macros_tex,
+        r#"\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\|#1\right\|}
+\DeclareMathOperator*{\argmax}{arg\,max}
+"#,
+    )
+    .unwrap();
+
+    fs::write(
+        &main_tex,
+        r#"\documentclass{report}
+\input{macros}
+\begin{document}
+Espaço $\R^n$, norma $\norm{x}$ e $\argmax_{x} f(x)$.
+\end{document}
+"#,
+    )
+    .unwrap();
+
+    let mock = MockFrontend {
+        captured_tex: RefCell::new(String::new()),
+        captured_class: RefCell::new(None),
+    };
+    let cfg = FrontendConfig {
+        run_tex_engine: false,
+        externalize_graphics: false,
+        ..FrontendConfig::default()
+    };
+
+    let doc = compile_tex_to_ir_with_frontend(&main_tex, &cfg, &mock)
+        .expect("frontend plugável deve compilar sem depender de Pandoc nem LuaLaTeX");
+
+    assert_eq!(mock.name(), "mock");
+    assert_eq!(mock.captured_class.borrow().as_deref(), Some("report"));
+    let seen = mock.captured_tex.borrow();
+    assert!(seen.contains(r"$\mathbb{R}^n$"));
+    assert!(seen.contains(r"$\left\|x\right\|$"));
+    assert!(seen.contains(r"$\operatorname*{arg\,max}_{x} f(x)$"));
+    assert!(!seen.contains("\\newcommand"));
+    assert!(!seen.contains("\\DeclareMathOperator"));
+    assert_eq!(doc.metadata.document_class.as_deref(), Some("report"));
+    assert!(doc.diagnostics.is_empty());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn compiles_custom_macros_and_math_operators_end_to_end() {
+    let dir = make_temp_project("custom-macros-e2e");
+    let main_tex = dir.join("main.tex");
+
+    fs::write(
+        &main_tex,
+        r#"\documentclass{article}
+\usepackage{amsmath,amssymb}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\|#1\right\|}
+\newcommand{\deriv}[2][x]{\frac{d#2}{d#1}}
+\renewcommand{\vec}[1]{\mathbf{#1}}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\title{Macros e Operadores}
+\author{Equipe DocTeX}
+\begin{document}
+\maketitle
+\section{Formulação}\label{sec:form}
+Seja $\vec{v} \in \R^n$ com norma $\norm{\vec{v}}$ e derivada $\deriv[t]{f}$.
+\begin{equation}\label{eq:opt}
+\hat{x} = \argmax_{x \in \R^n} \tr(A) - \deriv{f}
+\end{equation}
+Conforme a Equação~\eqref{eq:opt}.
+\end{document}
+"#,
+    )
+    .unwrap();
+
+    let doc = compile_tex_to_ir(&main_tex, &FrontendConfig::default())
+        .expect("pipeline completo com macros personalizadas deve compilar");
+
+    validate_document(&doc).expect("IR deve satisfazer todas as invariantes");
+    let json_val = serde_json::to_value(&doc).unwrap();
+    let schema = load_ir_schema();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(
+        validator.validate(&json_val).is_ok(),
+        "IR violou ir-v1.schema.json"
+    );
+    assert!(
+        doc.diagnostics.is_empty(),
+        "não deveria haver diagnósticos: {:?}",
+        doc.diagnostics
+    );
+
+    let inline_maths: Vec<&str> = doc
+        .blocks
+        .iter()
+        .flat_map(|b| match b {
+            Block::Paragraph { content, .. } => content.iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        })
+        .filter_map(|inl| match inl {
+            Inline::MathInline { latex, .. } => Some(latex.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        inline_maths
+            .iter()
+            .any(|m| m.contains(r"\mathbf{v}") && m.contains(r"\mathbb{R}^n"))
+    );
+    assert!(
+        inline_maths
+            .iter()
+            .any(|m| m.contains(r"\left\|\mathbf{v}\right\|"))
+    );
+    assert!(inline_maths.iter().any(|m| m.contains(r"\frac{df}{dt}")));
+
+    let display_math = doc
+        .blocks
+        .iter()
+        .find_map(|b| match b {
+            Block::MathBlock { latex, label, .. } if label.as_deref() == Some("eq:opt") => {
+                Some(latex.as_str())
+            }
+            _ => None,
+        })
+        .expect("equação eq:opt deve existir");
+    assert!(display_math.contains(r"\operatorname*{arg\,max}_{x \in \mathbb{R}^n}"));
+    assert!(display_math.contains(r"\operatorname{tr}(A)"));
+    assert!(display_math.contains(r"\frac{df}{dx}"));
 
     let _ = fs::remove_dir_all(&dir);
 }

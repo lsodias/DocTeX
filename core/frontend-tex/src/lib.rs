@@ -1,9 +1,15 @@
-//! `tex2docx-frontend-tex` — Frontend TeX v1 produzindo IR Canônica enriquecida com `.aux`/`.bbl`.
+//! `tex2docx-frontend-tex` — Frontend TeX plugável produzindo IR Canônica enriquecida com `.aux`/`.bbl`.
 
+pub mod frontend;
+pub mod macros;
 pub mod pandoc;
 pub mod pipeline;
 pub mod preprocess;
 
+pub use frontend::{FrontendInput, PandocFrontend, TexFrontend};
+pub use macros::{MacroExpansionResult, expand_custom_macros};
 pub use pandoc::find_pandoc;
-pub use pipeline::{FrontendConfig, FrontendError, compile_tex_to_ir};
-pub use preprocess::{PreprocessedTex, preprocess_tex};
+pub use pipeline::{
+    FrontendConfig, FrontendError, compile_tex_to_ir, compile_tex_to_ir_with_frontend,
+};
+pub use preprocess::{PreprocessedTex, preprocess_tex, preprocess_tex_with_options};

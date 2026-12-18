@@ -1,5 +1,8 @@
-//! Pré-processador LaTeX: expansão recursiva de `\input`/`\include` e extração de diretivas de documento.
+//! Pré-processador LaTeX: expansão recursiva de `\input`/`\include`, expansão de macros
+//! personalizadas (`\newcommand`, `\renewcommand`, `\providecommand`, `\DeclareMathOperator`)
+//! e extração de diretivas de documento.
 
+use crate::macros::expand_custom_macros;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
@@ -13,12 +16,22 @@ pub struct PreprocessedTex {
     pub document_class: Option<String>,
     pub uses_booktabs: bool,
     pub included_files: Vec<PathBuf>,
+    pub macros_defined: usize,
+    pub macro_expansions: usize,
     pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Lê o arquivo `.tex` principal, expande recursivamente `\input{...}` e `\include{...}`
-/// (protegendo contra ciclos) e extrai metadados do preâmbulo (`\documentclass`, `booktabs`).
+/// (protegendo contra ciclos), expande macros personalizadas e extrai metadados do preâmbulo.
 pub fn preprocess_tex(main_tex: &Path) -> io::Result<PreprocessedTex> {
+    preprocess_tex_with_options(main_tex, true)
+}
+
+/// Variante de [`preprocess_tex`] que permite habilitar ou desabilitar a expansão de macros.
+pub fn preprocess_tex_with_options(
+    main_tex: &Path,
+    expand_macros: bool,
+) -> io::Result<PreprocessedTex> {
     let mut visited = HashSet::new();
     let mut included_files = Vec::new();
     let mut diagnostics = Vec::new();
@@ -30,13 +43,25 @@ pub fn preprocess_tex(main_tex: &Path) -> io::Result<PreprocessedTex> {
         .to_path_buf();
     visited.insert(canonical.clone());
 
-    let content = expand_file(
+    let raw_expanded = expand_file(
         &canonical,
         &root_dir,
         &mut visited,
         &mut included_files,
         &mut diagnostics,
     )?;
+
+    let (content, macros_defined, macro_expansions) = if expand_macros {
+        let macro_res = expand_custom_macros(&raw_expanded);
+        diagnostics.extend(macro_res.diagnostics);
+        (
+            macro_res.content,
+            macro_res.macros_defined,
+            macro_res.macro_expansions,
+        )
+    } else {
+        (raw_expanded, 0, 0)
+    };
 
     let document_class = extract_document_class(&content);
     let uses_booktabs = content.contains("\\usepackage{booktabs}")
@@ -48,6 +73,8 @@ pub fn preprocess_tex(main_tex: &Path) -> io::Result<PreprocessedTex> {
         document_class,
         uses_booktabs,
         included_files,
+        macros_defined,
+        macro_expansions,
         diagnostics,
     })
 }

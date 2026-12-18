@@ -188,3 +188,29 @@ fn translates_underbrace_overbrace_overset_underline_cancel_and_pmod() {
     assert!(spaced.xml.contains("parte fixa"));
     assert_valid_xml_with_xmllint(&spaced.xml);
 }
+
+#[test]
+fn translates_operatorname_and_starred_operator_with_stacked_limits() {
+    let op = latex_to_omml_inline(r"\operatorname{tr}(A) + \operatorname{arg\,min} f(x)");
+    assert!(
+        op.diagnostics.is_empty(),
+        "não deveria haver avisos: {:?}",
+        op.diagnostics
+    );
+    assert!(op.xml.contains("tr"));
+    assert!(op.xml.contains("arg\u{2009}min"));
+    assert!(!op.xml.contains(r"\,"));
+    assert_valid_xml_with_xmllint(&op.xml);
+
+    let starred =
+        latex_to_omml_display(r"\hat{x} = \operatorname*{arg\,max}_{x \in \mathcal{X}} f(x)");
+    assert!(
+        starred.diagnostics.is_empty(),
+        "não deveria haver avisos em operatorname*: {:?}",
+        starred.diagnostics
+    );
+    assert!(starred.xml.contains("<m:limLow>"));
+    assert!(starred.xml.contains("arg\u{2009}max"));
+    assert!(starred.xml.contains('∈'));
+    assert_valid_xml_with_xmllint(&starred.xml);
+}
