@@ -154,6 +154,13 @@ pub fn locate_setup_tinytex_script() -> Option<PathBuf> {
     {
         candidates.push(dir.join("scripts").join("setup_tinytex.py"));
         candidates.push(dir.join("..").join("scripts").join("setup_tinytex.py"));
+        // Caminho de recursos dentro de bundles .app no macOS (`Contents/Resources/scripts/...`)
+        candidates.push(
+            dir.join("..")
+                .join("Resources")
+                .join("scripts")
+                .join("setup_tinytex.py"),
+        );
     }
     candidates.push(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))

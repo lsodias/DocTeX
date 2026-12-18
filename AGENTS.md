@@ -5,7 +5,7 @@ de desenvolvimento (**Antigravity**, **Claude Code**, **Codex** e demais assiste
 que atuam no repositório privado `lsodias/DocTeX`.
 
 - Comunique-se em **português brasileiro**.
-- Preserve o histórico Git e o compilador existente (`tex2docx`).
+- Preserve o histórico Git e o compilador existente (`doctex`).
 - O GitHub privado `lsodias/DocTeX` é a referência central. Mantenha-o privado até
   decisão expressa do proprietário (`@lsodias`). Nunca publique credenciais nem dados pessoais.
 
@@ -64,7 +64,7 @@ Coordene previamente na Issue (e adicione o label `hotspot:*`) antes de alterar:
   Separe o que está planejado do que já foi implementado e validado.
 - Preserve a IR versionada em `schemas/ir-v1.schema.json` e o isolamento entre
   `ir`, `tex-runner`, `graphics`, `frontend-tex`, `math-omml`, `ooxml-emitter` e `cli`.
-  O executável atual é `tex2docx`.
+  O executável oficial da CLI é `doctex`.
 - Preserve funcionalidades existentes e a compatibilidade multiplataforma
   (**macOS, Windows e Linux**).
 - Evite caminhos absolutos e dependências específicas de um único computador no código
@@ -89,7 +89,7 @@ Coordene previamente na Issue (e adicione o label `hotspot:*`) antes de alterar:
      - `cargo test --workspace --locked --no-fail-fast` (ou os alvos suportados no SO atual)
 2. **Diagnóstico de ambiente e DOCX:**
    - Quando aplicável, execute `bash scripts/doctor.sh` (macOS/Linux) e
-     `cargo run --locked --bin tex2docx -- doctor` em `core/`.
+     `cargo run --locked --bin doctex -- doctor` em `core/`.
    - Valide os `.docx` gerados em diretório temporário (integridade ZIP, XML,
      relacionamentos, campos `SEQ`/`REF`/`TOC` e mídia). Para mudanças de layout,
      compare com os PDFs de referência e verifique abertura/atualização (`F9`) no Word.

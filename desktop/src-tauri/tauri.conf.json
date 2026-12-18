@@ -27,12 +27,36 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "Productivity",
+    "shortDescription": "Compilador LaTeX (.tex) para Microsoft Word (.docx) nativo e editável",
+    "longDescription": "O DocTeX converte documentos LaTeX (.tex) em arquivos Microsoft Word (.docx) nativos com equações OMML editáveis, referências cruzadas dinâmicas (SEQ/REF) e gráficos vetoriais.",
+    "license": "MIT",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "../../scripts/setup_tinytex.py": "scripts/setup_tinytex.py"
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "editors",
+        "priority": "optional"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   }
 }
