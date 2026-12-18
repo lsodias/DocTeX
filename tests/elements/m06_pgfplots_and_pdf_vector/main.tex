@@ -1,0 +1,50 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+
+\definecolor{chartblue}{HTML}{1F4E79}
+
+\pgfplotsset{
+  compat=1.18,
+  every axis/.append style={
+    grid=major,
+    line width=0.9pt,
+  },
+}
+
+\title{Micro-Fixture M06: Gr\'aficos PGFPlots Multilinha}
+\author{DocTeX}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Curva de Desempenho}
+
+A Figura~\ref{fig:pgf-curva} exercita \texttt{pgfplots} com bloco \texttt{\textbackslash pgfplotsset}
+multilinha, cores customizadas \texttt{xcolor} e escala relativa a \texttt{\textbackslash textwidth}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\textwidth,
+  height=5.2cm,
+  xlabel={Trimestre},
+  ylabel={SLA (\%)},
+  xmin=1, xmax=4,
+  ymin=98, ymax=100,
+]
+\addplot[color=chartblue, mark=*] coordinates {
+  (1, 98.8)
+  (2, 99.2)
+  (3, 99.6)
+  (4, 99.9)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Evolu\c{c}\~ao trimestral via \texttt{pgfplots}.}
+\label{fig:pgf-curva}
+\end{figure}
+
+\end{document}

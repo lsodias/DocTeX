@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tex2docx_graphics::{GraphicsConfig, GraphicsError, externalize_programmatic_graphics};
+use tex2docx_graphics::{GraphicsConfig, GraphicsError, externalize_graphics_in_dir};
 use tex2docx_ir::{
     Block, Document, LabelEntry, LayoutMetadata, ValidationError, validate_document,
 };
@@ -164,8 +164,16 @@ pub fn compile_tex_to_ir_with_frontend<F: TexFrontend + ?Sized>(
                 std::process::id()
             ))
         });
-        let ext =
-            externalize_programmatic_graphics(&preprocessed.content, &asset_dir, &config.graphics)?;
+        let mut gfx_config = config.graphics.clone();
+        if gfx_config.text_width_pt.is_none() {
+            gfx_config.text_width_pt = layout.as_ref().and_then(|l| l.text_width_pt);
+        }
+        let ext = externalize_graphics_in_dir(
+            &preprocessed.content,
+            working_dir,
+            &asset_dir,
+            &gfx_config,
+        )?;
         (ext.rewritten_tex, ext.assets_by_png_path, ext.diagnostics)
     } else {
         (preprocessed.content, BTreeMap::new(), Vec::new())

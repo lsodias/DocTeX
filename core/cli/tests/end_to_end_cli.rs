@@ -829,3 +829,126 @@ fn cli_compile_corporate_report_fixture_with_xcolor_longtable_and_profile() {
 
     let _ = fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn cli_compile_pgfplots_and_external_pdf_vector_as_svg_blip_plus_png() {
+    let tmp_dir =
+        std::env::temp_dir().join(format!("tex2docx-cli-pgfplots-pdf-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    let figs_dir = tmp_dir.join("figs");
+    fs::create_dir_all(&figs_dir).unwrap();
+
+    let sample_pdf =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/01-minimal/main.pdf");
+    fs::copy(&sample_pdf, figs_dir.join("chart.pdf")).unwrap();
+
+    let tex_path = tmp_dir.join("main.tex");
+    let docx_out = tmp_dir.join("out.docx");
+    let report_out = tmp_dir.join("report.json");
+
+    fs::write(
+        &tex_path,
+        r#"\documentclass[11pt,a4paper]{article}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\definecolor{brandblue}{HTML}{1F4E79}
+\pgfplotsset{
+  compat=1.18,
+  every axis/.append style={
+    grid=major,
+  },
+}
+\graphicspath{{figs/}}
+\title{Validação PGFPlots e Vetor PDF}
+\author{Equipe DocTeX}
+\date{2026}
+\begin{document}
+\maketitle
+\section{Gráficos Vetoriais}
+A Figura~\ref{fig:pgf} usa \texttt{pgfplots} e a Figura~\ref{fig:pdf} importa um PDF vetorial.
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\textwidth,height=4.8cm,xlabel={X},ylabel={Y}]
+\addplot[color=brandblue,mark=*] coordinates {(1,2) (2,4) (3,5)};
+\end{axis}
+\end{tikzpicture}
+\caption{Curva em \texttt{pgfplots}.}\label{fig:pgf}
+\end{figure}
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{chart}
+\caption{Figura externa vetorial PDF.}\label{fig:pdf}
+\end{figure}
+\end{document}
+"#,
+    )
+    .unwrap();
+
+    let out = Command::new(cli_bin())
+        .arg("compile")
+        .arg(&tex_path)
+        .arg("-o")
+        .arg(&docx_out)
+        .arg("--report")
+        .arg(&report_out)
+        .output()
+        .unwrap();
+
+    assert!(
+        out.status.success(),
+        "tex2docx compile falhou para pgfplots + PDF!\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let mut archive = ZipArchive::new(File::open(&docx_out).unwrap()).unwrap();
+    let mut doc_xml = String::new();
+    let mut svg_count = 0usize;
+    let mut png_count = 0usize;
+
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let name = entry.name().unwrap().into_owned();
+        let mut buf = Vec::new();
+        entry.read_to_end(&mut buf).unwrap();
+        if name.ends_with(".xml") || name.ends_with(".rels") {
+            assert_xml_valid(&name, &buf);
+        }
+        if name == "word/document.xml" {
+            doc_xml = String::from_utf8(buf).unwrap();
+        } else if name.starts_with("word/media/") && name.ends_with(".svg") {
+            svg_count += 1;
+        } else if name.starts_with("word/media/") && name.ends_with(".png") {
+            png_count += 1;
+        }
+    }
+
+    assert_eq!(
+        svg_count, 2,
+        "ambas as figuras (pgfplots + PDF) devem embutir SVG vetorial"
+    );
+    assert_eq!(
+        png_count, 2,
+        "ambas as figuras (pgfplots + PDF) devem embutir PNG fallback"
+    );
+    assert_eq!(
+        doc_xml.matches("<asvg:svgBlip ").count(),
+        2,
+        "document.xml deve referenciar 2 asvg:svgBlip"
+    );
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_out).unwrap()).unwrap();
+    assert!(
+        !report
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["severity"] == "error"),
+        "não deveria haver erros no relatório: {report}"
+    );
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+}
