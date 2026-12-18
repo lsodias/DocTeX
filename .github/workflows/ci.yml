@@ -69,7 +69,7 @@ jobs:
           sudo apt-get "${apt_options[@]}" update
           sudo env DEBIAN_FRONTEND=noninteractive apt-get "${apt_options[@]}" install -y --no-install-recommends \
             texlive-luatex texlive-latex-extra texlive-fonts-recommended texlive-pictures \
-            lmodern dvisvgm ./pandoc.deb libxml2-utils
+            lmodern dvisvgm poppler-utils ./pandoc.deb libxml2-utils
       - name: Verificar ferramentas e compilar o exemplo mínimo
         if: runner.os == 'Linux'
         run: bash ../scripts/doctor.sh
