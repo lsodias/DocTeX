@@ -99,7 +99,7 @@ fn audit_case(src: &Path, dir: &Path, expected: &Expected, row: &mut Value) -> R
     }
     let output = dir.join("result.docx");
     let report = dir.join("v2.json");
-    let compiled = run(Command::new(env!("CARGO_BIN_EXE_tex2docx"))
+    let compiled = run(Command::new(env!("CARGO_BIN_EXE_doctex"))
         .current_dir(dir)
         .arg("compile")
         .arg(&main)

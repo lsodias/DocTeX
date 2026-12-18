@@ -21,7 +21,7 @@ Na raiz do checkout, os mesmos comandos funcionam nos três sistemas. Prepare o 
 
 ```sh
 cd core
-cargo run --offline --locked --bin tex2docx -- doctor
+cargo run --offline --locked --bin doctex -- doctor
 cargo test --offline --locked -p tex2docx-cli --test corpus_regression -- --include-ignored --nocapture
 ```
 
@@ -32,7 +32,7 @@ Para executar apenas os testes sintéticos, omita `--include-ignored`. O teste c
 A última linha do resumo identifica o arquivo `audit.json`. Cada execução cria uma pasta exclusiva no diretório temporário do sistema. Ali ficam também os fontes copiados, o PDF auxiliar, o `official.aux`, o `result.docx` e o `v2.json` de cada caso. Para escolher outro destino para o JSON consolidado, defina `DOCTEX_CORPUS_REPORT` com um caminho absoluto em pasta temporária existente. A CI publica o artefato `auditoria-corpus` por 14 dias, inclusive se a auditoria encontrar regressões.
 
 1. O runner executa o LuaLaTeX independentemente da CLI, com shell escape desativado, e entrega o conteúdo original do `.aux`. Se há bibliografia, exige também o resultado do BibTeX.
-2. O teste executa `tex2docx compile main.tex -o result.docx --report v2.json --report-schema v2` e chama `validate_docx` nos bytes gravados. O resultado Tier 0 deve concordar com o relatório v2.
+2. O teste executa `doctex compile main.tex -o result.docx --report v2.json --report-schema v2` e chama `validate_docx` nos bytes gravados. O resultado Tier 0 deve concordar com o relatório v2.
 3. O auditor percorre `word/document.xml` por namespace, associa os limites de cada marcador pelo ID e recompõe as instruções dos campos complexos. A chave e o número vêm do `.aux`. Cada número visível deve corresponder ao valor oficial. Seções e capítulos usam o número diretamente. Equações, figuras, tabelas e teoremas exigem um único `SEQ` do tipo correto dentro do marcador. Em um relatório, o número `1.1` pode combinar o prefixo `1.` com o resultado `1` de `SEQ Table` reiniciado por capítulo.
 4. Cada `REF` precisa apontar para o marcador correto e conter o número esperado. O [manifesto](expected.json) fixa a quantidade de referências por chave para detectar até a perda de uma entre várias referências. O teste também exige os pares SVG e PNG das figuras.
 
