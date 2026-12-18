@@ -107,7 +107,7 @@ def main():
         if sys.version_info < (3, 12):
             raise ValueError("use Python 3.12 ou superior para instalar")
         install(key, dest)
-        print("TinyTeX instalado. Confira a distribuição ativa com tex2docx doctor.")
+        print("TinyTeX instalado. Confira a distribuição ativa com doctex doctor.")
 
 
 if __name__ == "__main__":

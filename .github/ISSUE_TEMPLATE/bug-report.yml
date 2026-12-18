@@ -1,5 +1,5 @@
 name: "Relatório de Bug"
-description: "Reportar erro de compilação, XML inválido ou falha no CLI tex2docx"
+description: "Reportar erro de compilação, XML inválido ou falha no CLI doctex"
 title: "[Bug] "
 body:
   - type: textarea
@@ -17,7 +17,7 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: "Saída do comando / relatório JSON (--report) / tex2docx doctor"
+      label: "Saída do comando / relatório JSON (--report) / doctex doctor"
       render: shell
   - type: dropdown
     id: os

@@ -6,7 +6,7 @@ Compilador **open-source, gratuito e multiplataforma (macOS, Windows e Linux)** 
 
 ## Primeira conversão
 
-O executável atual é `tex2docx`. Use Git, Rust estável com Cargo, Pandoc **3.14**
+O executável oficial da CLI é `doctex`. Use Git, Rust estável com Cargo, Pandoc **3.14**
 e uma distribuição TeX com LuaLaTeX, BibTeX, dvisvgm, TikZ, standalone, cancel e
 multirow. O diagnóstico `scripts/doctor.sh` usa `xmllint`. O Pandoc 3.1.3 perde rótulos de
 equações em dois exemplos do projeto.
@@ -16,8 +16,8 @@ Após aceitar o convite do GitHub, faça o primeiro clone em uma pasta nova.
 ```sh
 git clone https://github.com/lsodias/DocTeX.git
 cd DocTeX/core
-cargo run --locked --bin tex2docx -- doctor
-cargo run --locked --bin tex2docx -- compile ../tests/fixtures/01-minimal/main.tex -o target/exemplo.docx
+cargo run --locked --bin doctex -- doctor
+cargo run --locked --bin doctex -- compile ../tests/fixtures/01-minimal/main.tex -o target/exemplo.docx
 ```
 
 Abra `core/target/exemplo.docx` no Word. Para converter outro documento,
@@ -33,10 +33,10 @@ e Pandoc. Para testar também o BibTeX e os arquivos XML, rode a suíte completa
 
 ## TinyTeX e dependências ausentes
 
-Sem LuaLaTeX instalado, consulte o [guia de instalação pessoal do TinyTeX](scripts/README.md#tinytex-pessoal). Confira a distribuição ativa e o gerenciador com `tex2docx doctor`. O DocTeX só solicita instalações de pacotes quando você autoriza a operação para uma compilação de um projeto confiável.
+Sem LuaLaTeX instalado, consulte o [guia de instalação pessoal do TinyTeX](scripts/README.md#tinytex-pessoal). Confira a distribuição ativa e o gerenciador com `doctex doctor`. O DocTeX só solicita instalações de pacotes quando você autoriza a operação para uma compilação de um projeto confiável.
 
 ```sh
-tex2docx compile main.tex -o main.docx --install-missing-packages
+doctex compile main.tex -o main.docx --install-missing-packages
 ```
 
 A opção consulta o CTAN e modifica a distribuição ativa por meio do `tlmgr`. Para MiKTeX, use o MiKTeX Console.
@@ -46,10 +46,10 @@ A opção consulta o CTAN e modifica a distribuição ativa por meio do `tlmgr`.
 Em `core/`, use o comando `validate` para conferir a estrutura XML/OPC de um DOCX sem abrir o Word. O validador funciona sem TeX ou Pandoc. Para consumir o resultado em um script, acrescente `--json`.
 
 ```sh
-cargo run --locked --bin tex2docx -- validate target/exemplo.docx
-cargo run --locked --bin tex2docx -- validate target/exemplo.docx --json
-cargo run --locked --bin tex2docx -- doctor --json
-cargo run --locked --bin tex2docx -- compile ../tests/fixtures/01-minimal/main.tex -o target/exemplo.docx --report target/relatorio.json --report-schema v2 --json
+cargo run --locked --bin doctex -- validate target/exemplo.docx
+cargo run --locked --bin doctex -- validate target/exemplo.docx --json
+cargo run --locked --bin doctex -- doctor --json
+cargo run --locked --bin doctex -- compile ../tests/fixtures/01-minimal/main.tex -o target/exemplo.docx --report target/relatorio.json --report-schema v2 --json
 ```
 
 Por padrão, `--report caminho.json` grava o array original de diagnósticos (v1). Para incluir métricas, tempos e validação OPC no arquivo, use `--report-schema v2`. A opção `--json` controla a saída padrão de forma independente. Cada execução produz um único objeto JSON com `command`, `ok` e `error`. Os códigos de saída são 0 para sucesso, 1 para falha e 2 para argumentos inválidos.
@@ -108,7 +108,7 @@ DocTeX/
 │   ├── math-omml/          # [Fase 1-2] Tradutor MathML/LaTeX -> OMML (regras do Word)
 │   ├── ooxml-emitter/      # [Fase 1-2] Emissor OOXML (.docx): OMML, SEQ/REF, svgBlip, estilos
 │   ├── graphics/           # [Fase 2] Externalização TikZ/PGFPlots -> SVG (dvisvgm) + PNG
-│   └── cli/                # [Fase 1] Binário de linha de comando (tex2docx)
+│   └── cli/                # [Fase 1] Binário de linha de comando (doctex)
 ├── desktop/                # [Fase 3] Interface gráfica multiplataforma (Tauri v2)
 ├── templates/              # [Fase 1-2] Templates .docx de estilos (Padrão, ABNT, IEEE, Corporativo)
 ├── tests/                  # [Fase 1-3] Fixtures .tex, corpus real e validadores OOXML

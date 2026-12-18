@@ -27,7 +27,7 @@ body:
   - type: input
     id: env
     attributes:
-      label: "Ambiente (SO, versão do Word, comando tex2docx usado)"
-      placeholder: "Ex.: macOS 15, Microsoft Word 16.x, tex2docx compile main.tex -o out.docx"
+      label: "Ambiente (SO, versão do Word, comando doctex usado)"
+      placeholder: "Ex.: macOS 15, Microsoft Word 16.x, doctex compile main.tex -o out.docx"
     validations:
       required: true

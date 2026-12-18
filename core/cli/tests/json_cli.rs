@@ -7,7 +7,7 @@ use std::{
 use tex2docx_ooxml_emitter::{StyleProfile, write_reference_template_docx};
 
 fn cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_tex2docx"))
+    Command::new(env!("CARGO_BIN_EXE_doctex"))
 }
 
 fn response(out: &Output, command: &str) -> Value {

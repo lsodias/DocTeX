@@ -1,4 +1,4 @@
-//! CLI oficial `tex2docx` — compilador open-source LaTeX → DOCX.
+//! CLI oficial `doctex` — compilador open-source LaTeX → DOCX.
 
 use serde_json::json;
 use std::time::Instant;
@@ -40,14 +40,15 @@ fn main() -> ExitCode {
 
 fn print_usage() {
     println!(
-        "tex2docx v{} — Compilador LaTeX (.tex) para Word (.docx)\n\
+        "doctex v{} — Compilador LaTeX (.tex) para Word (.docx)\n\
 \n\
 USO:\n\
-  tex2docx compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex | --install-missing-packages] [--json]\n\
-  tex2docx inspect <arquivo.tex> [--no-tex]\n\
-  tex2docx generate-templates [diretorio]\n\
-  tex2docx install-fonts\n\
-  tex2docx validate <arquivo.docx> [--json]\n  tex2docx doctor [--json]\n",
+  doctex compile <arquivo.tex> -o <saida.docx> [--template <ref.docx> | --profile default|abnt|ieee|corporate] [--report <diag.json>] [--report-schema v1|v2] [--no-tex | --install-missing-packages] [--json]\n\
+  doctex inspect <arquivo.tex> [--no-tex]\n\
+  doctex generate-templates [diretorio]\n\
+  doctex install-fonts\n\
+  doctex validate <arquivo.docx> [--json]\n\
+  doctex doctor [--json]\n",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -75,7 +76,7 @@ fn cmd_validate(args: &[String]) -> ExitCode {
             "validate",
             machine,
             2,
-            "use tex2docx validate <arquivo.docx> [--json]",
+            "use doctex validate <arquivo.docx> [--json]",
         );
     };
     let result = fs::File::open(path)
@@ -353,7 +354,7 @@ fn cmd_generate_templates(args: &[String]) -> ExitCode {
 fn cmd_doctor(args: &[String]) -> ExitCode {
     let machine = args.iter().any(|a| a == "--json");
     if args.iter().any(|a| a != "--json") {
-        return failure("doctor", machine, 2, "use tex2docx doctor [--json]");
+        return failure("doctor", machine, 2, "use doctex doctor [--json]");
     }
     let engine = find_lualatex(None);
     let dist = engine.as_deref().map(|p| distribution(p).label());

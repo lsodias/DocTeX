@@ -5,7 +5,7 @@ use std::process::Command;
 use zip::ZipArchive;
 
 fn cli_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_tex2docx"))
+    PathBuf::from(env!("CARGO_BIN_EXE_doctex"))
 }
 
 fn fixture_minimal() -> PathBuf {
@@ -39,7 +39,7 @@ fn cli_doctor_passes_in_current_environment() {
     let out = Command::new(cli_bin()).arg("doctor").output().unwrap();
     assert!(
         out.status.success(),
-        "tex2docx doctor falhou: {}",
+        "doctex doctor falhou: {}",
         String::from_utf8_lossy(&out.stdout)
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -56,7 +56,7 @@ fn cli_inspect_emits_valid_ir_json_for_minimal_fixture() {
         .unwrap();
     assert!(
         out.status.success(),
-        "tex2docx inspect falhou: {}",
+        "doctex inspect falhou: {}",
         String::from_utf8_lossy(&out.stderr)
     );
 
@@ -87,7 +87,7 @@ fn cli_compile_builds_valid_docx_end_to_end_from_minimal_fixture() {
 
     assert!(
         out.status.success(),
-        "tex2docx compile falhou!\nstdout: {}\nstderr: {}",
+        "doctex compile falhou!\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
@@ -162,7 +162,7 @@ fn cli_compile_embeds_tikz_as_svg_blip_plus_png_fallback_with_valid_xml() {
 
     assert!(
         out.status.success(),
-        "tex2docx compile falhou na fixture TikZ!\nstdout: {}\nstderr: {}",
+        "doctex compile falhou na fixture TikZ!\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
@@ -255,7 +255,7 @@ fn cli_compile_academic_full_fixture_validates_all_counters_theorems_and_bibtex(
 
     assert!(
         out.status.success(),
-        "tex2docx compile falhou na fixture acadêmica!\nstdout: {}\nstderr: {}",
+        "doctex compile falhou na fixture acadêmica!\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
@@ -528,7 +528,7 @@ Dado $\vec{x} \in \R^n$ com norma $\norm{\vec{x}}$, resolvemos:
 
     assert!(
         output.status.success(),
-        "tex2docx compile falhou para documento com macros!\nstdout: {}\nstderr: {}",
+        "doctex compile falhou para documento com macros!\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
@@ -635,7 +635,7 @@ Conforme o Capítulo~\ref{ch:visao} e a Tabela~\ref{tab:metricas}.
 
     assert!(
         output.status.success(),
-        "tex2docx compile falhou para classe report!\nstdout: {}\nstderr: {}",
+        "doctex compile falhou para classe report!\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
@@ -721,7 +721,7 @@ fn cli_compile_corporate_report_fixture_with_xcolor_longtable_and_profile() {
 
     assert!(
         output.status.success(),
-        "tex2docx compile falhou na fixture 05-corporate-report!\nstdout: {}\nstderr: {}",
+        "doctex compile falhou na fixture 05-corporate-report!\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
@@ -802,7 +802,7 @@ fn cli_compile_corporate_report_fixture_with_xcolor_longtable_and_profile() {
         .unwrap();
     assert!(
         faithful_out.status.success(),
-        "tex2docx compile (modo fiel 1:1) falhou na fixture 05!\nstderr: {}",
+        "doctex compile (modo fiel 1:1) falhou na fixture 05!\nstderr: {}",
         String::from_utf8_lossy(&faithful_out.stderr)
     );
     let mut f_archive = ZipArchive::new(File::open(&out_faithful).unwrap()).unwrap();
@@ -921,7 +921,7 @@ A Figura~\ref{fig:pgf} usa \texttt{pgfplots} e a Figura~\ref{fig:pdf} importa um
 
     assert!(
         out.status.success(),
-        "tex2docx compile falhou para pgfplots + PDF!\nstdout: {}\nstderr: {}",
+        "doctex compile falhou para pgfplots + PDF!\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
