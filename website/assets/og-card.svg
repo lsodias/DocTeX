@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="og-bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#081426"/>
+      <stop offset="55%" stop-color="#0F2C4C"/>
+      <stop offset="100%" stop-color="#0B4F5C"/>
+    </linearGradient>
+    <linearGradient id="og-badge" x1="90" y1="90" x2="218" y2="218" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#134E7A"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#og-bg)"/>
+  <circle cx="1050" cy="110" r="240" fill="#14B8A6" fill-opacity="0.12"/>
+  <circle cx="140" cy="570" r="220" fill="#38BDF8" fill-opacity="0.10"/>
+
+  <!-- Brand Mark -->
+  <rect x="86" y="84" width="116" height="116" rx="28" fill="url(#og-badge)"/>
+  <rect x="89" y="87" width="110" height="110" rx="25" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
+  <path d="M113 112H138C155.121 112 169 125.431 169 142C169 158.569 155.121 172 138 172H113V112Z" stroke="#F8FAFC" stroke-width="9.5" stroke-linejoin="round"/>
+  <path d="M127 142H153" stroke="#5EEAD4" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M144 131L155 142L144 153" stroke="#5EEAD4" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Title -->
+  <text x="228" y="158" fill="#F8FAFC" font-family="Georgia, 'Times New Roman', serif" font-size="68" font-weight="700">DocT<tspan dy="9" fill="#2DD4BF">E</tspan><tspan dy="-9">X</tspan></text>
+  <text x="230" y="196" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="600">OPEN-SOURCE • MIT LICENSE • RUST + TAURI v2</text>
+
+  <!-- Headline -->
+  <text x="88" y="292" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="46" font-weight="800">LaTeX (.tex) para Word (.docx)</text>
+  <text x="88" y="350" fill="#5EEAD4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="42" font-weight="700">nativo, editável e fiel 1:1 ao PDF.</text>
+
+  <!-- Feature Pills -->
+  <rect x="88" y="405" width="236" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.10" stroke="#5EEAD4" stroke-opacity="0.35"/>
+  <text x="206" y="436" text-anchor="middle" fill="#E2E8F0" font-family="-apple-system, sans-serif" font-size="20" font-weight="600">Equações OMML</text>
+
+  <rect x="342" y="405" width="236" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.10" stroke="#5EEAD4" stroke-opacity="0.35"/>
+  <text x="460" y="436" text-anchor="middle" fill="#E2E8F0" font-family="-apple-system, sans-serif" font-size="20" font-weight="600">Campos SEQ / REF</text>
+
+  <rect x="596" y="405" width="248" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.10" stroke="#5EEAD4" stroke-opacity="0.35"/>
+  <text x="720" y="436" text-anchor="middle" fill="#E2E8F0" font-family="-apple-system, sans-serif" font-size="20" font-weight="600">TikZ &amp; PGFPlots SVG</text>
+
+  <rect x="862" y="405" width="250" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.10" stroke="#5EEAD4" stroke-opacity="0.35"/>
+  <text x="987" y="436" text-anchor="middle" fill="#E2E8F0" font-family="-apple-system, sans-serif" font-size="20" font-weight="600">ABNT • IEEE • 1:1</text>
+
+  <!-- Footer -->
+  <text x="88" y="550" fill="#CBD5E1" font-family="ui-monospace, Menlo, monospace" font-size="24">macOS (.dmg) • Windows (.exe / .msi) • Linux (.deb / .AppImage) • CLI doctex</text>
+  <text x="88" y="590" fill="#5EEAD4" font-family="ui-monospace, Menlo, monospace" font-size="22">https://lsodias.github.io/DocTeX/</text>
+</svg>

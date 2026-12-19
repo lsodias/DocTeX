@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="DocTeX Logo">
+  <defs>
+    <linearGradient id="dt-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1F3A"/>
+      <stop offset="52%" stop-color="#134E7A"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+    <linearGradient id="dt-accent" x1="76" y1="16" x2="112" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5EEAD4"/>
+      <stop offset="100%" stop-color="#2DD4BF"/>
+    </linearGradient>
+  </defs>
+  <!-- Base rounded badge -->
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#dt-bg)"/>
+  <rect x="9.5" y="9.5" width="109" height="109" rx="24.5" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+
+  <!-- Subtle folded page corner accent -->
+  <path d="M84 18H98C104.627 18 110 23.3726 110 30V44L84 18Z" fill="url(#dt-accent)" fill-opacity="0.28"/>
+  <path d="M84 18V32C84 38.6274 89.3726 44 96 44H110" stroke="#5EEAD4" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Typographic D + TeX->DOCX vector arrow -->
+  <path d="M33 34H58C75.1208 34 89 47.4315 89 64C89 80.5685 75.1208 94 58 94H33V34Z" stroke="#F8FAFC" stroke-width="9.5" stroke-linejoin="round"/>
+  <path d="M47 64H73" stroke="#5EEAD4" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M64 53L75 64L64 75" stroke="#5EEAD4" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

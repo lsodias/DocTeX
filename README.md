@@ -1,5 +1,11 @@
 # DocTeX — Compilador LaTeX → DOCX (`doctex`)
 
+<p align="left">
+  <img src="website/assets/logo-full.svg" alt="DocTeX" height="54" />
+</p>
+
+**[Site Oficial e Downloads](https://lsodias.github.io/DocTeX/)** • **[Releases (v0.1.0)](https://github.com/lsodias/DocTeX/releases)** • **[Discussões](https://github.com/lsodias/DocTeX/discussions)** • **[Reportar Bug / Fidelidade](https://github.com/lsodias/DocTeX/issues)**
+
 Compilador **open-source, gratuito e multiplataforma (macOS, Windows e Linux)** de código-fonte **LaTeX (`.tex`) para Microsoft Word (`.docx`)** com fidelidade visual 1:1 para **artigos científicos e relatórios corporativos**.
 
 > **Foco do projeto:** Compilar diretamente projetos `.tex` para `.docx` nativo — com equações **OMML** editáveis, numeração e referências cruzadas dinâmicas (`SEQ`/`Bookmark`/`REF`), bibliografia resolvida e gráficos vetoriais (`SVG + PNG`) — usando o motor TeX real como fonte de verdade (*ground truth*).
