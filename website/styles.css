@@ -593,6 +593,179 @@ pre code {
   color: var(--muted);
 }
 
+/* ARCHITECTURE, STRATEGY & SUGGESTIONS */
+.arch-wrap {
+  margin-top: 56px;
+  padding-top: 52px;
+  border-top: 1px solid var(--border);
+}
+
+.arch-head {
+  margin-bottom: 32px;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.compare-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+}
+
+.compare-card.winner {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--accent-soft) 28%, var(--surface));
+}
+
+.cmp-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.cmp-tag.ok {
+  color: var(--accent);
+}
+
+.compare-card h3 {
+  margin: 0 0 8px;
+  font-size: 16.5px;
+}
+
+.compare-card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.crates-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: var(--shadow);
+  margin-bottom: 24px;
+}
+
+.crates-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.crates-head h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.arch-doc-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.crates-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.crate-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.crate-item.highlight {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  background: color-mix(in srgb, var(--primary) 6%, var(--bg));
+}
+
+.crate-item > code {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--primary);
+  align-self: flex-start;
+}
+
+.crate-item span {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.adr-links {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.adr-links a {
+  font-weight: 700;
+}
+
+.suggest-box {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary) 10%, var(--surface)),
+    color-mix(in srgb, var(--accent) 12%, var(--surface))
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: var(--radius);
+  padding: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.suggest-copy {
+  max-width: 640px;
+}
+
+.suggest-copy h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.suggest-copy p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.suggest-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 240px;
+}
+
 /* DOWNLOAD */
 .platform-tabs {
   display: flex;
@@ -1041,11 +1214,17 @@ pre code {
   .hero-grid,
   .cards-grid,
   .pipeline,
+  .compare-grid,
+  .crates-grid,
   .roadmap-grid,
   .issues-grid,
   .comm-grid,
   .dl-grid {
     grid-template-columns: 1fr;
+  }
+
+  .suggest-actions {
+    width: 100%;
   }
 
   .nav-links {

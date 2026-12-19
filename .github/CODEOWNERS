@@ -5,3 +5,5 @@
 /schemas/ @lsodias
 /core/Cargo.toml @lsodias
 /core/Cargo.lock @lsodias
+/desktop/src-tauri/Cargo.toml @lsodias
+/desktop/src-tauri/Cargo.lock @lsodias

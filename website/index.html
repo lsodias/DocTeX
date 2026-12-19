@@ -30,7 +30,7 @@
 
         <nav class="nav-links" aria-label="Navegação">
           <a href="#features" data-i18n="nav.features">Recursos</a>
-          <a href="#how-it-works" data-i18n="nav.how">Como funciona</a>
+          <a href="#architecture" data-i18n="nav.arch">Arquitetura</a>
           <a href="#download" data-i18n="nav.download">Download</a>
           <a href="#roadmap" data-i18n="nav.roadmap">Roadmap</a>
           <a href="#community" data-i18n="nav.community">Comunidade</a>
@@ -252,6 +252,144 @@ A Equação~<span class="tok-cmd">\eqref</span>{eq:energia} define o balanço:
               </p>
             </li>
           </ol>
+
+          <!-- ARQUITETURA, ESTRATÉGIA E SUGESTÕES -->
+          <div id="architecture" class="arch-wrap">
+            <div class="section-head arch-head">
+              <span class="eyebrow" data-i18n="arch.eyebrow">Estratégia &amp; Engenharia Aberta</span>
+              <h2 data-i18n="arch.title">Como resolvemos a conversão LaTeX → DOCX</h2>
+              <p data-i18n="arch.subtitle">
+                LaTeX é uma linguagem Turing-completa orientada a macros e caixas; Word (OOXML) é um formato declarativo em XML/ZIP. Entenda por que adotamos um compilador híbrido modular.
+              </p>
+            </div>
+
+            <div class="compare-grid">
+              <article class="compare-card">
+                <span class="cmp-tag" data-i18n="arch.c1.tag">Abordagem 1 • Limitada</span>
+                <h3 data-i18n="arch.c1.title">Conversores puramente simbólicos</h3>
+                <p data-i18n="arch.c1.desc">
+                  Tentam interpretar o <code>.tex</code> sem rodar o motor TeX. Resultado: contadores errados, macros ignoradas, diagramas <code>TikZ</code> perdidos e margens genéricas.
+                </p>
+              </article>
+
+              <article class="compare-card">
+                <span class="cmp-tag" data-i18n="arch.c2.tag">Abordagem 2 • Ineditável</span>
+                <h3 data-i18n="arch.c2.title">Conversão a partir do PDF</h3>
+                <p data-i18n="arch.c2.desc">
+                  Copia a aparência visual, mas destrói a semântica: cria caixas de texto soltas, transforma equações em imagens/texto quebrado e elimina campos dinâmicos <code>SEQ</code>/<code>REF</code>.
+                </p>
+              </article>
+
+              <article class="compare-card winner">
+                <span class="cmp-tag ok" data-i18n="arch.c3.tag">Estratégia DocTeX • Híbrida</span>
+                <h3 data-i18n="arch.c3.title">Motor TeX Real + IR v1 + Emissor OOXML</h3>
+                <p data-i18n="arch.c3.desc">
+                  Usa o <code>LuaLaTeX</code> real em sandbox como oráculo de geometria, <code>.aux</code> e <code>.bbl</code>, desacopla frontends via <strong>IR Canônica v1</strong> e emite <strong>OMML + OOXML nativos</strong> validados no Tier 0.
+                </p>
+              </article>
+            </div>
+
+            <div class="crates-box">
+              <div class="crates-head">
+                <div>
+                  <h3 data-i18n="arch.topoTitle">Topologia Modular: 7 Crates Rust + App Desktop Tauri v2</h3>
+                  <p class="issues-sub" data-i18n="arch.topoSub">
+                    Cada família de elementos textuais (<code>M01–M29</code>, ADR 0003) vive em submódulos espelhados em <code>elements/</code>, permitindo contribuições paralelas sem conflitos.
+                  </p>
+                </div>
+                <div class="arch-doc-links">
+                  <a class="btn secondary small" href="https://github.com/lsodias/DocTeX/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer" data-i18n="arch.docMd">
+                    ARCHITECTURE.md ↗
+                  </a>
+                  <a class="btn secondary small" href="https://github.com/lsodias/DocTeX/blob/main/docs/apresentacao/arquitetura-doctex.pdf" target="_blank" rel="noopener noreferrer" data-i18n="arch.docPdf">
+                    PDF Técnico ↗
+                  </a>
+                </div>
+              </div>
+
+              <div class="crates-grid">
+                <div class="crate-item">
+                  <code>core/ir</code>
+                  <span data-i18n="arch.cr1">IR Canônica v1, bookmarks determinísticos e validação JSON Schema.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/tex-runner</code>
+                  <span data-i18n="arch.cr2">LuaLaTeX/BibTeX isolados, sonda de layout, parsers <code>.aux</code>/<code>.bbl</code>/<code>.log</code> e TinyTeX/CTAN.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/graphics</code>
+                  <span data-i18n="arch.cr3">Externalização paralela de TikZ, PGFPlots e <code>.pdf</code>/<code>.eps</code> → SVG + PNG 2×.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/frontend-tex</code>
+                  <span data-i18n="arch.cr4">Pré-processador, expansor de macros, <code>trait TexFrontend</code> plugável e módulos <code>elements/</code>.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/math-omml</code>
+                  <span data-i18n="arch.cr5">Compilador nativo LaTeX Math → OMML (<code>m:oMath</code> / <code>m:oMathPara</code>) para o Word.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/ooxml-emitter</code>
+                  <span data-i18n="arch.cr6">Emissor modular OOXML, perfis 1:1/ABNT/IEEE, <code>--template</code> seguro e validador OPC Tier 0.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/cli</code>
+                  <span data-i18n="arch.cr7">Executável <code>doctex</code>, relatório v2 (<code>--json</code>) e normalizador OpenType de fontes CMU.</span>
+                </div>
+                <div class="crate-item highlight">
+                  <code>desktop/ (Tauri v2)</code>
+                  <span data-i18n="arch.cr8">UI multiplataforma consumindo <code>core/*</code> direto, diagnósticos clicáveis e Assistente TinyTeX/CMU.</span>
+                </div>
+              </div>
+
+              <div class="adr-links">
+                <span data-i18n="arch.adrsLabel">Decisões registradas (ADRs):</span>
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/adr/0001-core-architecture.md" target="_blank" rel="noopener noreferrer">ADR 0001 (Core Rust + Tauri v2)</a>
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/adr/0003-modular-elements-architecture.md" target="_blank" rel="noopener noreferrer">ADR 0003 (Módulos M01–M29)</a>
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/adr/0004-desktop-architecture-and-preview.md" target="_blank" rel="noopener noreferrer">ADR 0004 (Desktop &amp; Preview)</a>
+              </div>
+            </div>
+
+            <!-- ESPAÇO DE SUGESTÕES SOBRE ARQUITETURA & ESTRATÉGIA -->
+            <div class="suggest-box">
+              <div class="suggest-copy">
+                <span class="eyebrow" data-i18n="arch.sugEyebrow">Espaço Aberto para Sugestões</span>
+                <h3 data-i18n="arch.sugTitle">Tem ideias para melhorar nossa arquitetura ou estratégia de conversão?</h3>
+                <p data-i18n="arch.sugDesc">
+                  Queremos ouvir especialistas em TeX/LaTeX, desenvolvedores Rust, pesquisadores e revisores Word. Proponha novos frontends (como <code>LaTeXML</code> ou <code>luamml</code>), melhorias na IR v1, otimizações de fidelidade 1:1 ou novos módulos textuais!
+                </p>
+              </div>
+              <div class="suggest-actions">
+                <a
+                  class="btn primary"
+                  href="https://github.com/lsodias/DocTeX/discussions/new?category=ideas&title=%5BArquitetura%5D%20"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="arch.sugBtnArch"
+                >
+                  Sugerir melhoria de arquitetura →
+                </a>
+                <a
+                  class="btn secondary"
+                  href="https://github.com/lsodias/DocTeX/discussions/new?category=ideas&title=%5BEstrat%C3%A9gia%20TeX-%3EDOCX%5D%20"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="arch.sugBtnStrat"
+                >
+                  Propor melhoria de conversão
+                </a>
+                <a
+                  class="btn secondary"
+                  href="https://github.com/lsodias/DocTeX/issues/new?template=new-element-module.yml"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="arch.sugBtnMod"
+                >
+                  Propor novo módulo LaTeX
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

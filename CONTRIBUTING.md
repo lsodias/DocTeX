@@ -19,15 +19,21 @@ Obrigado pelo interesse em contribuir com o **DocTeX** — um compilador open-so
 
 ### Pré-requisitos
 - **Rust** (stable, com `rustfmt` e `clippy`)
-- **TeX Live** (com `lualatex` e `dvisvgm`)
-- **Pandoc** (`>= 3.x`)
-- **xmllint** (macOS/Linux, para validação XML local)
+- **TeX Live / MacTeX / TinyTeX** (com `lualatex` e `dvisvgm` — ou `python3 scripts/setup_tinytex.py`)
+- **Pandoc** (`3.14+`)
+- *(Opcional para `desktop/` no Linux: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`)*
+
+> A validação XML/OPC é nativa em Rust (`doctex validate` / `roxmltree`) e **não exige `xmllint`** nos testes.
 
 ### Diagnóstico rápido
 ```bash
 cd core
-cargo run --locked --bin tex2docx -- doctor
+cargo run --locked --bin doctex -- doctor
 cargo test --workspace --locked --no-fail-fast
+
+# Se alterar o App Desktop Tauri v2:
+cd ../desktop/src-tauri
+cargo test --locked --no-fail-fast
 ```
 
 > **Dica para pastas sincronizadas (OneDrive / iCloud / Dropbox):** configure `build.target-dir` fora da pasta sincronizada em um arquivo local ignorado `.cargo/config.toml` para evitar conflitos de sincronização durante compilações.
@@ -36,7 +42,7 @@ cargo test --workspace --locked --no-fail-fast
 
 ## 3. Como Adicionar ou Aprimorar um Módulo Textual (`Mxx`) em 5 Passos
 
-1. **Escolha ou abra uma Issue:** consulte [docs/ELEMENTS_MATRIX.md](docs/ELEMENTS_MATRIX.md) e as Issues abertas no GitHub. Comente na Issue para evitar trabalho duplicado.
+1. **Escolha ou abra uma Issue (ou discuta ideias primeiro):** consulte [docs/ELEMENTS_MATRIX.md](docs/ELEMENTS_MATRIX.md), as [Issues abertas](https://github.com/lsodias/DocTeX/issues) ou proponha melhorias de arquitetura/estratégia em [GitHub Discussions](https://github.com/lsodias/DocTeX/discussions/categories/ideas). Comente na Issue antes de começar para evitar trabalho duplicado.
 2. **Crie uma branch dedicada a partir da `main`:**
    ```bash
    git switch main && git pull --ff-only origin main
