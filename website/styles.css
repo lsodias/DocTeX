@@ -736,6 +736,236 @@ pre code {
   font-weight: 700;
 }
 
+/* ROADMAP & LIVE ISSUES BOARD */
+.roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.milestone {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: var(--shadow);
+}
+
+.milestone.done {
+  border-top: 3px solid #16a34a;
+}
+
+.milestone.active {
+  border-top: 3px solid var(--accent);
+}
+
+.ms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ms-ver {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.ms-status {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.ms-status.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.ms-status.now {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ms-status.plan {
+  background: var(--bg-alt);
+  color: var(--muted);
+}
+
+.milestone h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.milestone ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.issues-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: var(--shadow);
+}
+
+.issues-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.issues-header h3 {
+  margin: 0 0 4px;
+  font-size: 19px;
+}
+
+.issues-sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.issue-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ifilter {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ifilter.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.issues-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.issue-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none !important;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.issue-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.issue-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.issue-num {
+  font-family: ui-monospace, monospace;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.issue-state {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.issue-state.open {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.issue-state.taken {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.issue-title {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.35;
+  flex: 1;
+}
+
+.issue-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ilabel {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.ilabel.good {
+  background: rgba(112, 87, 255, 0.12);
+  border-color: rgba(112, 87, 255, 0.35);
+  color: #7057ff;
+}
+
+.issue-cta {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.issues-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* COMMUNITY */
 .comm-grid {
   display: grid;
@@ -811,6 +1041,8 @@ pre code {
   .hero-grid,
   .cards-grid,
   .pipeline,
+  .roadmap-grid,
+  .issues-grid,
   .comm-grid,
   .dl-grid {
     grid-template-columns: 1fr;

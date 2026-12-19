@@ -6,6 +6,7 @@ const STRINGS = {
     "nav.features": "Recursos",
     "nav.how": "Como funciona",
     "nav.download": "Download",
+    "nav.roadmap": "Roadmap",
     "nav.community": "Comunidade",
     "hero.badge": "Open-Source MIT • Rust + Tauri v2",
     "hero.title": "Do LaTeX ao Word nativo — sem quebrar equações, referências nem layout.",
@@ -72,6 +73,46 @@ const STRINGS = {
     "dl.prereq":
       '<strong>Pré-requisitos:</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> e um motor TeX (o próprio app instala <strong>TinyTeX-1</strong> e fontes <strong>CMU</strong> com 1 clique na aba <em>Ambiente</em>).',
     "comm.eyebrow": "Open-Source & Comunidade",
+    "rm.eyebrow": "Plano de Desenvolvimento Aberto",
+    "rm.title": "Roadmap público e Issues prontas para contribuir",
+    "rm.subtitle":
+      "Acompanhe a evolução do DocTeX e escolha uma Issue aberta para ajudar a construir o próximo marco.",
+    "rm.m1.status": "Entregue",
+    "rm.m1.title": "Base Completa + App Desktop",
+    "rm.m1.i1": "LuaLaTeX ground truth, IR v1 e OMML nativo",
+    "rm.m1.i2": "Campos dinâmicos SEQ, REF, TOC e TikZ/PGFPlots SVG",
+    "rm.m1.i3": "Perfis Fiel 1:1, ABNT, IEEE, Corporativo e M13 Callouts",
+    "rm.m1.i4": "App Desktop Tauri v2, CLI <code>doctex</code> e validação OPC Tier 0",
+    "rm.m2.status": "Próxima",
+    "rm.m2.title": "Polimento & Feedback Real",
+    "rm.m2.i1": "Correções rápidas dos primeiros bugs e divergências PDF × Word",
+    "rm.m2.i2": "Botão “Relatar problema” e novos ícones oficiais no Desktop",
+    "rm.m2.i3": "Expansão de testes de regressão com documentos reais da comunidade",
+    "rm.m3.status": "Planejada",
+    "rm.m3.title": "Módulos Acadêmicos & ABNT",
+    "rm.m3.i1": "<code>biblatex</code> / <code>biber</code> e citações <code>abntex2cite</code> (M22)",
+    "rm.m3.i2": "Subfiguras (<code>subcaption</code>), <code>abntex2</code> pré/pós-textual e Quadros",
+    "rm.m3.i3": "Algoritmos (<code>algorithm2e</code>), <code>siunitx</code>/<code>mhchem</code> e <code>listings</code>/<code>minted</code>",
+    "rm.m4.status": "Futuro",
+    "rm.m4.title": "Preview & Distribuição Global",
+    "rm.m4.i1": "Pré-visualização lado a lado PDF × DOCX no Desktop (ADR 0004)",
+    "rm.m4.i2": "Glossários, Índice Remissivo (<code>XE</code>/<code>INDEX</code>) e revisões (<code>changes</code>)",
+    "rm.m4.i3": "Homebrew, Winget, crates.io, auto-updater e assinatura de código",
+    "rm.boardTitle": "Pegue uma Issue para desenvolver",
+    "rm.boardSub":
+      "Sincronizado em tempo real com o GitHub Issues — escolha uma tarefa disponível e comente para assumir.",
+    "rm.fAll": "Todas",
+    "rm.fGoodFirst": "Good First Issue",
+    "rm.fEditorial": "Editorial",
+    "rm.fTex": "TeX & Corpus",
+    "rm.fDesktop": "Desktop",
+    "rm.matrixHint":
+      'Consulte a matriz completa de 38 módulos em <a href="https://github.com/lsodias/DocTeX/blob/main/docs/ELEMENTS_MATRIX.md" target="_blank" rel="noopener noreferrer"><code>docs/ELEMENTS_MATRIX.md</code></a> e o guia passo a passo em <a href="https://github.com/lsodias/DocTeX/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer"><code>CONTRIBUTING.md</code></a>.',
+    "rm.viewAll": "Ver todas no GitHub ↗",
+    "rm.available": "Disponível",
+    "rm.inProgress": "Atribuída",
+    "rm.claim": "Ver e assumir Issue →",
+    "rm.empty": "Nenhuma Issue aberta para este filtro no momento.",
     "comm.title": "Ajude a construir o melhor compilador LaTeX → Word",
     "comm.subtitle":
       "Testou com o seu artigo ou relatório real? Cada relato ajuda a evoluir a fidelidade do DocTeX.",
@@ -103,6 +144,7 @@ const STRINGS = {
     "nav.features": "Features",
     "nav.how": "How it works",
     "nav.download": "Download",
+    "nav.roadmap": "Roadmap",
     "nav.community": "Community",
     "hero.badge": "Open-Source MIT • Rust + Tauri v2",
     "hero.title": "From LaTeX to native Word — without breaking equations, references, or layout.",
@@ -169,6 +211,46 @@ const STRINGS = {
     "dl.prereq":
       '<strong>Prerequisites:</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> and a TeX engine (the app installs <strong>TinyTeX-1</strong> and <strong>CMU</strong> fonts in 1 click under the <em>Environment</em> tab).',
     "comm.eyebrow": "Open-Source & Community",
+    "rm.eyebrow": "Open Development Plan",
+    "rm.title": "Public Roadmap & Ready-to-Claim Issues",
+    "rm.subtitle":
+      "Follow DocTeX's evolution and pick an open Issue to help build the next milestone.",
+    "rm.m1.status": "Shipped",
+    "rm.m1.title": "Core Compiler + Desktop App",
+    "rm.m1.i1": "LuaLaTeX ground truth, canonical IR v1, and native OMML math",
+    "rm.m1.i2": "Dynamic SEQ, REF, TOC fields and vector TikZ/PGFPlots SVG",
+    "rm.m1.i3": "1:1 Faithful, ABNT, IEEE, Corporate profiles and M13 Callouts",
+    "rm.m1.i4": "Tauri v2 Desktop App, <code>doctex</code> CLI, and Tier 0 OPC validator",
+    "rm.m2.status": "Next",
+    "rm.m2.title": "Polish & Early Community Feedback",
+    "rm.m2.i1": "Fast fixes for real-world bug reports and PDF × Word mismatches",
+    "rm.m2.i2": "In-app 'Report issue' shortcut and official SVG icons in Desktop",
+    "rm.m2.i3": "Growing regression corpus from real community .tex documents",
+    "rm.m3.status": "Planned",
+    "rm.m3.title": "Academic & ABNT Modules",
+    "rm.m3.i1": "<code>biblatex</code> / <code>biber</code> and <code>abntex2cite</code> citations (M22)",
+    "rm.m3.i2": "Subfigures (<code>subcaption</code>), <code>abntex2</code> front/back matter & Frames",
+    "rm.m3.i3": "Algorithms (<code>algorithm2e</code>), <code>siunitx</code>/<code>mhchem</code> & <code>listings</code>/<code>minted</code>",
+    "rm.m4.status": "Future",
+    "rm.m4.title": "Preview & Global Distribution",
+    "rm.m4.i1": "Side-by-side PDF × DOCX Preview Level B in Desktop (ADR 0004)",
+    "rm.m4.i2": "Glossaries, Back-of-Book Index (<code>XE</code>/<code>INDEX</code>) & tracked changes",
+    "rm.m4.i3": "Homebrew, Winget, crates.io, auto-updater & code signing",
+    "rm.boardTitle": "Pick an Issue to work on",
+    "rm.boardSub":
+      "Synced live with GitHub Issues — pick an available task and leave a comment to claim it.",
+    "rm.fAll": "All",
+    "rm.fGoodFirst": "Good First Issue",
+    "rm.fEditorial": "Editorial",
+    "rm.fTex": "TeX & Corpus",
+    "rm.fDesktop": "Desktop",
+    "rm.matrixHint":
+      'Explore the full 38-module matrix in <a href="https://github.com/lsodias/DocTeX/blob/main/docs/ELEMENTS_MATRIX.md" target="_blank" rel="noopener noreferrer"><code>docs/ELEMENTS_MATRIX.md</code></a> and the contributor guide in <a href="https://github.com/lsodias/DocTeX/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer"><code>CONTRIBUTING.md</code></a>.',
+    "rm.viewAll": "View all on GitHub ↗",
+    "rm.available": "Available",
+    "rm.inProgress": "Assigned",
+    "rm.claim": "Inspect & claim Issue →",
+    "rm.empty": "No open Issues match this filter right now.",
     "comm.title": "Help build the best LaTeX → Word compiler",
     "comm.subtitle":
       "Tried it on your real paper or report? Every report directly improves DocTeX fidelity.",
@@ -206,10 +288,78 @@ function detectOS() {
   return "macos";
 }
 
+const FALLBACK_ISSUES = [
+  {
+    number: 34,
+    title: "[v0.1.1] Botão 'Relatar problema' e aplicação dos novos ícones oficiais no App Desktop",
+    html_url: `https://github.com/${REPO}/issues/34`,
+    labels: ["trilha:desktop", "good first issue", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 35,
+    title: "[v0.2.0] M22: Suporte a biblatex/biber e citações abntex2cite",
+    html_url: `https://github.com/${REPO}/issues/35`,
+    labels: ["trilha:tex-corpus", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 36,
+    title: "[v0.2.0] M04a: Suporte a subfiguras (subfigure e subcaption)",
+    html_url: `https://github.com/${REPO}/issues/36`,
+    labels: ["trilha:editorial", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 37,
+    title: "[v0.2.0] M08 + M05b: Elementos pré/pós-textuais ABNT (abntex2) e Quadros",
+    html_url: `https://github.com/${REPO}/issues/37`,
+    labels: ["trilha:editorial", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 38,
+    title: "[v0.2.0] M16: Suporte a Algoritmos e Pseudocódigo (algorithm2e / algorithmicx + LOA)",
+    html_url: `https://github.com/${REPO}/issues/38`,
+    labels: ["trilha:editorial", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 39,
+    title: "[v0.2.0] M18: Notação científica especializada (siunitx e química mhchem)",
+    html_url: `https://github.com/${REPO}/issues/39`,
+    labels: ["trilha:editorial", "good first issue", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 40,
+    title: "[v0.2.0] M15: Blocos de código-fonte com legenda, numeração e lista (listings / minted + LOL)",
+    html_url: `https://github.com/${REPO}/issues/40`,
+    labels: ["trilha:editorial", "good first issue", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 41,
+    title: "[v0.3.0] Desktop Preview Nível B: Comparação visual lado a lado PDF × DOCX (ADR 0004)",
+    html_url: `https://github.com/${REPO}/issues/41`,
+    labels: ["trilha:desktop", "help wanted"],
+    assigned: false,
+  },
+  {
+    number: 42,
+    title: "[v1.0.0] Distribuição via Homebrew, Winget, crates.io e assinatura de código",
+    html_url: `https://github.com/${REPO}/issues/42`,
+    labels: ["trilha:desktop", "help wanted"],
+    assigned: false,
+  },
+];
+
 const state = {
   lang: localStorage.getItem("doctex-lang") || (navigator.language?.toLowerCase().startsWith("pt") ? "pt" : "en"),
   os: detectOS(),
   tag: FALLBACK_VERSION,
+  issueFilter: "all",
+  issues: FALLBACK_ISSUES,
   assets: {
     macosDmg: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.0_universal.dmg`,
     macosCli: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/doctex-cli-${FALLBACK_VERSION}-macos-universal.tar.gz`,
@@ -239,6 +389,83 @@ function applyLanguage(lang) {
   });
 
   renderReleaseUI();
+  renderIssues();
+}
+
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function renderIssues() {
+  const container = document.getElementById("issues-list");
+  if (!container) return;
+  const dict = STRINGS[state.lang];
+  const filtered = state.issues.filter((issue) => {
+    if (state.issueFilter === "all") return true;
+    return issue.labels.includes(state.issueFilter);
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p class="issues-sub">${escapeHtml(dict["rm.empty"])}</p>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((issue) => {
+      const stateClass = issue.assigned ? "taken" : "open";
+      const stateText = issue.assigned ? dict["rm.inProgress"] : dict["rm.available"];
+      const visibleLabels = issue.labels.filter((l) => l !== "enhancement" && l !== "help wanted");
+      const labelsHtml = visibleLabels
+        .map(
+          (l) =>
+            `<span class="ilabel${l === "good first issue" ? " good" : ""}">${escapeHtml(l)}</span>`
+        )
+        .join("");
+      return `
+        <a class="issue-card" href="${escapeHtml(issue.html_url)}" target="_blank" rel="noopener noreferrer">
+          <div class="issue-top">
+            <span class="issue-num">#${issue.number}</span>
+            <span class="issue-state ${stateClass}">${escapeHtml(stateText)}</span>
+          </div>
+          <h4 class="issue-title">${escapeHtml(issue.title)}</h4>
+          <div class="issue-labels">${labelsHtml}</div>
+          <span class="issue-cta">${escapeHtml(dict["rm.claim"])}</span>
+        </a>
+      `;
+    })
+    .join("");
+}
+
+async function fetchOpenIssues() {
+  try {
+    const resp = await fetch(
+      `https://api.github.com/repos/${REPO}/issues?state=open&per_page=30&sort=created&direction=asc`,
+      { headers: { Accept: "application/vnd.github+json" } }
+    );
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (!Array.isArray(data)) return;
+
+    const onlyIssues = data
+      .filter((item) => !item.pull_request)
+      .map((item) => ({
+        number: item.number,
+        title: item.title,
+        html_url: item.html_url,
+        labels: Array.isArray(item.labels) ? item.labels.map((l) => l.name) : [],
+        assigned: Array.isArray(item.assignees) && item.assignees.length > 0,
+      }));
+    if (onlyIssues.length > 0) {
+      state.issues = onlyIssues;
+      renderIssues();
+    }
+  } catch {
+    // Mantém FALLBACK_ISSUES caso a API pública do GitHub esteja indisponível.
+  }
 }
 
 function selectPlatformTab(platform) {
@@ -321,6 +548,15 @@ function init() {
   document.querySelectorAll(".ptab").forEach((btn) => {
     btn.addEventListener("click", () => selectPlatformTab(btn.dataset.platform));
   });
+  document.querySelectorAll("#issue-filters .ifilter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.issueFilter = btn.dataset.filter;
+      document
+        .querySelectorAll("#issue-filters .ifilter")
+        .forEach((el) => el.classList.toggle("active", el === btn));
+      renderIssues();
+    });
+  });
 
   const copyBtn = document.getElementById("btn-copy-cli");
   copyBtn?.addEventListener("click", async () => {
@@ -340,6 +576,7 @@ function init() {
   selectPlatformTab(state.os);
   applyLanguage(state.lang);
   fetchLatestRelease();
+  fetchOpenIssues();
 }
 
 init();
