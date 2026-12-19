@@ -4,6 +4,7 @@ const FALLBACK_VERSION = "v0.1.0";
 const STRINGS = {
   pt: {
     "nav.features": "Recursos",
+    "nav.arch": "Arquitetura",
     "nav.how": "Como funciona",
     "nav.download": "Download",
     "nav.roadmap": "Roadmap",
@@ -53,6 +54,43 @@ const STRINGS = {
     "s4.title": "Validação OPC Tier 0",
     "s4.desc":
       "Audita integridade ZIP, XML sem DTD, relacionamentos internos e IDs únicos antes de entregar o <code>.docx</code> pronto para o Word.",
+    "arch.eyebrow": "Estratégia & Engenharia Aberta",
+    "arch.title": "Como resolvemos a conversão LaTeX → DOCX",
+    "arch.subtitle":
+      "LaTeX é uma linguagem Turing-completa orientada a macros e caixas; Word (OOXML) é um formato declarativo em XML/ZIP. Entenda por que adotamos um compilador híbrido modular.",
+    "arch.c1.tag": "Abordagem 1 • Limitada",
+    "arch.c1.title": "Conversores puramente simbólicos",
+    "arch.c1.desc":
+      "Tentam interpretar o <code>.tex</code> sem rodar o motor TeX. Resultado: contadores errados, macros ignoradas, diagramas <code>TikZ</code> perdidos e margens genéricas.",
+    "arch.c2.tag": "Abordagem 2 • Ineditável",
+    "arch.c2.title": "Conversão a partir do PDF",
+    "arch.c2.desc":
+      "Copia a aparência visual, mas destrói a semântica: cria caixas de texto soltas, transforma equações em imagens/texto quebrado e elimina campos dinâmicos <code>SEQ</code>/<code>REF</code>.",
+    "arch.c3.tag": "Estratégia DocTeX • Híbrida",
+    "arch.c3.title": "Motor TeX Real + IR v1 + Emissor OOXML",
+    "arch.c3.desc":
+      "Usa o <code>LuaLaTeX</code> real em sandbox como oráculo de geometria, <code>.aux</code> e <code>.bbl</code>, desacopla frontends via <strong>IR Canônica v1</strong> e emite <strong>OMML + OOXML nativos</strong> validados no Tier 0.",
+    "arch.topoTitle": "Topologia Modular: 7 Crates Rust + App Desktop Tauri v2",
+    "arch.topoSub":
+      "Cada família de elementos textuais (<code>M01–M29</code>, ADR 0003) vive em submódulos espelhados em <code>elements/</code>, permitindo contribuições paralelas sem conflitos.",
+    "arch.docMd": "ARCHITECTURE.md ↗",
+    "arch.docPdf": "PDF Técnico ↗",
+    "arch.cr1": "IR Canônica v1, bookmarks determinísticos e validação JSON Schema.",
+    "arch.cr2": "LuaLaTeX/BibTeX isolados, sonda de layout, parsers <code>.aux</code>/<code>.bbl</code>/<code>.log</code> e TinyTeX/CTAN.",
+    "arch.cr3": "Externalização paralela de TikZ, PGFPlots e <code>.pdf</code>/<code>.eps</code> → SVG + PNG 2×.",
+    "arch.cr4": "Pré-processador, expansor de macros, <code>trait TexFrontend</code> plugável e módulos <code>elements/</code>.",
+    "arch.cr5": "Compilador nativo LaTeX Math → OMML (<code>m:oMath</code> / <code>m:oMathPara</code>) para o Word.",
+    "arch.cr6": "Emissor modular OOXML, perfis 1:1/ABNT/IEEE, <code>--template</code> seguro e validador OPC Tier 0.",
+    "arch.cr7": "Executável <code>doctex</code>, relatório v2 (<code>--json</code>) e normalizador OpenType de fontes CMU.",
+    "arch.cr8": "UI multiplataforma consumindo <code>core/*</code> direto, diagnósticos clicáveis e Assistente TinyTeX/CMU.",
+    "arch.adrsLabel": "Decisões registradas (ADRs):",
+    "arch.sugEyebrow": "Espaço Aberto para Sugestões",
+    "arch.sugTitle": "Tem ideias para melhorar nossa arquitetura ou estratégia de conversão?",
+    "arch.sugDesc":
+      "Queremos ouvir especialistas em TeX/LaTeX, desenvolvedores Rust, pesquisadores e revisores Word. Proponha novos frontends (como <code>LaTeXML</code> ou <code>luamml</code>), melhorias na IR v1, otimizações de fidelidade 1:1 ou novos módulos textuais!",
+    "arch.sugBtnArch": "Sugerir melhoria de arquitetura →",
+    "arch.sugBtnStrat": "Propor melhoria de conversão",
+    "arch.sugBtnMod": "Propor novo módulo LaTeX",
     "dl.eyebrow": "Download Oficial",
     "dl.title": "Baixe o DocTeX gratuitamente",
     "dl.recommended": "Recomendado",
@@ -142,6 +180,7 @@ const STRINGS = {
   },
   en: {
     "nav.features": "Features",
+    "nav.arch": "Architecture",
     "nav.how": "How it works",
     "nav.download": "Download",
     "nav.roadmap": "Roadmap",
@@ -191,6 +230,43 @@ const STRINGS = {
     "s4.title": "Tier 0 OPC Validation",
     "s4.desc":
       "Audits ZIP integrity, DTD-free XML, internal relationships, and unique IDs before delivering a Word-ready <code>.docx</code>.",
+    "arch.eyebrow": "Strategy & Open Engineering",
+    "arch.title": "How we solve LaTeX → DOCX conversion",
+    "arch.subtitle":
+      "LaTeX is a Turing-complete macro and box language; Word (OOXML) is a declarative XML/ZIP format. Here is why we built a modular hybrid compiler.",
+    "arch.c1.tag": "Approach 1 • Limited",
+    "arch.c1.title": "Purely symbolic converters",
+    "arch.c1.desc":
+      "Try to parse <code>.tex</code> without running TeX. Result: wrong counters, ignored custom macros, dropped <code>TikZ</code> diagrams, and generic margins.",
+    "arch.c2.tag": "Approach 2 • Uneditable",
+    "arch.c2.title": "PDF-to-DOCX conversion",
+    "arch.c2.desc":
+      "Approximates visual appearance but destroys document semantics: loose text boxes, broken/raster equations, and zero dynamic <code>SEQ</code>/<code>REF</code> fields.",
+    "arch.c3.tag": "DocTeX Strategy • Hybrid",
+    "arch.c3.title": "Real TeX Engine + Canonical IR v1 + OOXML Emitter",
+    "arch.c3.desc":
+      "Runs real sandboxed <code>LuaLaTeX</code> as ground truth for geometry, <code>.aux</code>, and <code>.bbl</code>, decouples frontends via <strong>Canonical IR v1</strong>, and emits Tier-0 validated <strong>native OMML + OOXML</strong>.",
+    "arch.topoTitle": "Modular Topology: 7 Rust Crates + Tauri v2 Desktop App",
+    "arch.topoSub":
+      "Each textual element family (<code>M01–M29</code>, ADR 0003) lives in mirrored <code>elements/</code> submodules, enabling conflict-free parallel contributions.",
+    "arch.docMd": "ARCHITECTURE.md ↗",
+    "arch.docPdf": "Technical PDF ↗",
+    "arch.cr1": "Canonical IR v1, deterministic bookmarks, and JSON Schema validation.",
+    "arch.cr2": "Sandboxed LuaLaTeX/BibTeX, layout probe, <code>.aux</code>/<code>.bbl</code>/<code>.log</code> parsers, and TinyTeX/CTAN.",
+    "arch.cr3": "Parallel vector externalization for TikZ, PGFPlots, and <code>.pdf</code>/<code>.eps</code> → SVG + 2× PNG.",
+    "arch.cr4": "Preprocessor, custom macro expander, pluggable <code>trait TexFrontend</code>, and <code>elements/</code> modules.",
+    "arch.cr5": "Native LaTeX Math → OMML compiler (<code>m:oMath</code> / <code>m:oMathPara</code>) for Word.",
+    "arch.cr6": "Modular OOXML emitter, 1:1/ABNT/IEEE profiles, hardened <code>--template</code>, and Tier 0 OPC validator.",
+    "arch.cr7": "<code>doctex</code> CLI binary, report v2 (<code>--json</code>), and CMU OpenType font normalizer.",
+    "arch.cr8": "Cross-platform UI consuming <code>core/*</code> directly, clickable diagnostics, and TinyTeX/CMU assistant.",
+    "arch.adrsLabel": "Architecture Decision Records (ADRs):",
+    "arch.sugEyebrow": "Open Suggestions Space",
+    "arch.sugTitle": "Have ideas to improve our architecture or conversion strategy?",
+    "arch.sugDesc":
+      "We welcome TeX/LaTeX specialists, Rust engineers, researchers, and Word reviewers. Propose pluggable frontends (such as <code>LaTeXML</code> or <code>luamml</code>), IR v1 improvements, 1:1 fidelity ideas, or new textual modules!",
+    "arch.sugBtnArch": "Suggest architecture improvement →",
+    "arch.sugBtnStrat": "Propose conversion strategy idea",
+    "arch.sugBtnMod": "Propose new LaTeX module",
     "dl.eyebrow": "Official Download",
     "dl.title": "Download DocTeX for free",
     "dl.recommended": "Recommended",
