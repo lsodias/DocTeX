@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
 
       - name: Configurar GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Empacotar diretório website/
         uses: actions/upload-pages-artifact@v3
