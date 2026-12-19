@@ -1,0 +1,48 @@
+name: DocTeX Relatório Diário (23h BRT)
+
+on:
+  schedule:
+    # 23:00 horário de Brasília (UTC-3) = 02:00 UTC do dia seguinte
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Gerar resumo apenas nos logs sem enviar e-mail"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  issues: read
+  discussions: read
+
+concurrency:
+  group: doctex-daily-report
+  cancel-in-progress: false
+
+jobs:
+  send-report:
+    name: Coletar métricas e enviar relatório diário
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Executar coleta e envio seguro via SMTP TLS
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          REPORT_EMAIL_TO: ${{ secrets.REPORT_EMAIL_TO }}
+        run: |
+          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+            python3 -B scripts/daily_report.py --dry-run
+          else
+            python3 -B scripts/daily_report.py
+          fi

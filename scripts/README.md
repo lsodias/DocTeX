@@ -42,11 +42,20 @@ O runner aceita erros de arquivo ausente do LaTeX com extensão `.sty` ou `.cls`
 
 Empacota o binário `doctex`, templates `.docx`, `README.md` e `scripts/setup_tinytex.py` em `.tar.gz` (macOS/Linux) ou `.zip` (Windows) e gera `SHA256SUMS.txt`. Consulte [`docs/RELEASE.md`](../docs/RELEASE.md) para o fluxo completo do workflow `.github/workflows/release.yml`.
 
+### Relatório diário por e-mail (`scripts/daily_report.py`)
+
+O workflow [`.github/workflows/daily-report.yml`](../.github/workflows/daily-report.yml) executa diariamente às **23:00 BRT** (`02:00 UTC`) para consolidar downloads por plataforma, novas Issues/Discussions/PRs das últimas 24h, estrelas e forks, enviando o relatório via SMTP TLS (portas `465` ou `587`). Configure em **Settings → Secrets and variables → Actions**:
+- `SMTP_USER` (ex.: sua conta Gmail)
+- `SMTP_PASS` (Senha de App de 16 dígitos)
+- `REPORT_EMAIL_TO` (e-mail de destino)
+- Opcionais: `SMTP_HOST` (padrão `smtp.gmail.com`), `SMTP_PORT` (padrão `465`) e `METRICS_TOKEN` (PAT com leitura de `Administration` para incluir tráfego de 14 dias).
+
 ### Testes sem rede
 
 ```sh
 python3 -B scripts/test_setup_tinytex.py
 python3 -B scripts/test_package_cli.py
+python3 -B scripts/test_daily_report.py
 cd core
 cargo test --locked -p tex2docx-tex-runner --lib --test package_recovery
 cargo test --locked -p tex2docx-cli --test json_cli
