@@ -32,6 +32,7 @@
           <a href="#features" data-i18n="nav.features">Recursos</a>
           <a href="#how-it-works" data-i18n="nav.how">Como funciona</a>
           <a href="#download" data-i18n="nav.download">Download</a>
+          <a href="#roadmap" data-i18n="nav.roadmap">Roadmap</a>
           <a href="#community" data-i18n="nav.community">Comunidade</a>
         </nav>
 
@@ -388,8 +389,114 @@ doctex validate artigo.docx</code></pre>
         </div>
       </section>
 
+      <!-- ROADMAP & ISSUES ABERTAS -->
+      <section id="roadmap" class="section alt">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow" data-i18n="rm.eyebrow">Plano de Desenvolvimento Aberto</span>
+            <h2 data-i18n="rm.title">Roadmap público e Issues prontas para contribuir</h2>
+            <p data-i18n="rm.subtitle">
+              Acompanhe a evolução do DocTeX e escolha uma Issue aberta para ajudar a construir o próximo marco.
+            </p>
+          </div>
+
+          <div class="roadmap-grid">
+            <article class="milestone done">
+              <div class="ms-head">
+                <span class="ms-ver">v0.1.0</span>
+                <span class="ms-status ok" data-i18n="rm.m1.status">Entregue</span>
+              </div>
+              <h3 data-i18n="rm.m1.title">Base Completa + App Desktop</h3>
+              <ul>
+                <li data-i18n="rm.m1.i1">LuaLaTeX ground truth, IR v1 e OMML nativo</li>
+                <li data-i18n="rm.m1.i2">Campos dinâmicos SEQ, REF, TOC e TikZ/PGFPlots SVG</li>
+                <li data-i18n="rm.m1.i3">Perfis Fiel 1:1, ABNT, IEEE, Corporativo e M13 Callouts</li>
+                <li data-i18n="rm.m1.i4">App Desktop Tauri v2, CLI <code>doctex</code> e validação OPC Tier 0</li>
+              </ul>
+            </article>
+
+            <article class="milestone active">
+              <div class="ms-head">
+                <span class="ms-ver">v0.1.1</span>
+                <span class="ms-status now" data-i18n="rm.m2.status">Próxima</span>
+              </div>
+              <h3 data-i18n="rm.m2.title">Polimento &amp; Feedback Real</h3>
+              <ul>
+                <li data-i18n="rm.m2.i1">Correções rápidas dos primeiros bugs e divergências PDF × Word</li>
+                <li data-i18n="rm.m2.i2">Botão “Relatar problema” e novos ícones oficiais no Desktop</li>
+                <li data-i18n="rm.m2.i3">Expansão de testes de regressão com documentos reais da comunidade</li>
+              </ul>
+            </article>
+
+            <article class="milestone">
+              <div class="ms-head">
+                <span class="ms-ver">v0.2.0</span>
+                <span class="ms-status plan" data-i18n="rm.m3.status">Planejada</span>
+              </div>
+              <h3 data-i18n="rm.m3.title">Módulos Acadêmicos &amp; ABNT</h3>
+              <ul>
+                <li data-i18n="rm.m3.i1"><code>biblatex</code> / <code>biber</code> e citações <code>abntex2cite</code> (M22)</li>
+                <li data-i18n="rm.m3.i2">Subfiguras (<code>subcaption</code>), <code>abntex2</code> pré/pós-textual e Quadros</li>
+                <li data-i18n="rm.m3.i3">Algoritmos (<code>algorithm2e</code>), <code>siunitx</code>/<code>mhchem</code> e <code>listings</code>/<code>minted</code></li>
+              </ul>
+            </article>
+
+            <article class="milestone">
+              <div class="ms-head">
+                <span class="ms-ver">v0.3 → v1.0</span>
+                <span class="ms-status plan" data-i18n="rm.m4.status">Futuro</span>
+              </div>
+              <h3 data-i18n="rm.m4.title">Preview &amp; Distribuição Global</h3>
+              <ul>
+                <li data-i18n="rm.m4.i1">Pré-visualização lado a lado PDF × DOCX no Desktop (ADR 0004)</li>
+                <li data-i18n="rm.m4.i2">Glossários, Índice Remissivo (<code>XE</code>/<code>INDEX</code>) e revisões (<code>changes</code>)</li>
+                <li data-i18n="rm.m4.i3">Homebrew, Winget, crates.io, auto-updater e assinatura de código</li>
+              </ul>
+            </article>
+          </div>
+
+          <div class="issues-panel">
+            <div class="issues-header">
+              <div>
+                <h3 data-i18n="rm.boardTitle">Pegue uma Issue para desenvolver</h3>
+                <p id="issues-subtitle" class="issues-sub" data-i18n="rm.boardSub">
+                  Sincronizado em tempo real com o GitHub Issues — escolha uma tarefa disponível e comente para assumir.
+                </p>
+              </div>
+              <div class="issue-filters" id="issue-filters" role="group" aria-label="Filtrar issues">
+                <button type="button" class="ifilter active" data-filter="all" data-i18n="rm.fAll">Todas</button>
+                <button type="button" class="ifilter" data-filter="good first issue" data-i18n="rm.fGoodFirst">Good First Issue</button>
+                <button type="button" class="ifilter" data-filter="trilha:editorial" data-i18n="rm.fEditorial">Editorial</button>
+                <button type="button" class="ifilter" data-filter="trilha:tex-corpus" data-i18n="rm.fTex">TeX &amp; Corpus</button>
+                <button type="button" class="ifilter" data-filter="trilha:desktop" data-i18n="rm.fDesktop">Desktop</button>
+              </div>
+            </div>
+
+            <div id="issues-list" class="issues-grid"></div>
+
+            <div class="issues-footer">
+              <span data-i18n="rm.matrixHint">
+                Consulte a matriz completa de 38 módulos em
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/ELEMENTS_MATRIX.md" target="_blank" rel="noopener noreferrer"><code>docs/ELEMENTS_MATRIX.md</code></a>
+                e o guia passo a passo em
+                <a href="https://github.com/lsodias/DocTeX/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer"><code>CONTRIBUTING.md</code></a>.
+              </span>
+              <a
+                class="btn secondary small"
+                href="https://github.com/lsodias/DocTeX/issues"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="rm.viewAll"
+              >
+                Ver todas no GitHub ↗
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- COMUNIDADE -->
-      <section id="community" class="section alt">
+      <section id="community" class="section">
         <div class="container">
           <div class="section-head">
             <span class="eyebrow" data-i18n="comm.eyebrow">Open-Source &amp; Comunidade</span>
