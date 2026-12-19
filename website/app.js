@@ -7,6 +7,7 @@ const STRINGS = {
     "nav.arch": "Arquitetura",
     "nav.how": "Como funciona",
     "nav.download": "Download",
+    "nav.guide": "Como testar",
     "nav.roadmap": "Roadmap",
     "nav.community": "Comunidade",
     "hero.badge": "Open-Source MIT • Rust + Tauri v2",
@@ -110,6 +111,46 @@ const STRINGS = {
     "dl.copied": "Copiado!",
     "dl.prereq":
       '<strong>Pré-requisitos:</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> e um motor TeX (o próprio app instala <strong>TinyTeX-1</strong> e fontes <strong>CMU</strong> com 1 clique na aba <em>Ambiente</em>).',
+    "guide.eyebrow": "Guia Prático • 2 minutos",
+    "guide.title": "Passo a passo: como testar o DocTeX",
+    "guide.subtitle":
+      "Assista ao tour rápido em vídeo, baixe o arquivo <code>.tex</code> de exemplo e valide a fidelidade 1:1 do <code>.docx</code> diretamente no Microsoft Word.",
+    "guide.kitTag": "Kit de Teste Oficial",
+    "guide.kitTitle": "Teste agora com um .tex pronto",
+    "guide.kitDesc":
+      "Não precisa preparar um projeto seu logo de início: baixe o arquivo oficial já testado para conferir equações, referências, tabela e caixa de destaque no Word.",
+    "guide.kit1": "Equação numerada editável em <code>OMML</code>",
+    "guide.kit2": "Referências cruzadas <code>SEQ</code> / <code>REF</code> atualizáveis com <code>F9</code>",
+    "guide.kit3": "Tabela <code>booktabs</code> com sombreamento <code>xcolor</code>",
+    "guide.kit4": "Caixa de destaque <code>tcolorbox</code> (módulo M13)",
+    "guide.dlSample": "Baixar exemplo-doctex.tex ↓",
+    "guide.dlApp": "Baixar App Desktop (v0.1.0)",
+    "guide.zoom": "Clique para ampliar",
+    "guide.s1.title": "Instale o App e confira a aba Ambiente",
+    "guide.s1.desc":
+      "Baixe o instalador para o seu sistema acima e abra o <strong>DocTeX</strong>. Na aba <strong>Ambiente</strong>, clique em <em>Verificar ambiente</em>: o app checa automaticamente <code>LuaLaTeX</code>, <code>BibTeX</code>, <code>Pandoc</code>, <code>dvisvgm</code> e as 13 fontes <strong>CMU</strong>.",
+    "guide.s1.tip":
+      "<strong>Sem LaTeX instalado?</strong> Clique em <em>Instalar TinyTeX-1</em> e <em>Instalar fontes CMU</em> direto na tela — leva menos de 1 minuto. No macOS (prévia sem certificado pago), abra na 1ª vez com clique direito → <em>Abrir</em>.",
+    "guide.s2.title": "Arraste o exemplo-doctex.tex e escolha o perfil",
+    "guide.s2.desc":
+      "Volte à aba <strong>Compilar</strong> e arraste o arquivo <code>exemplo-doctex.tex</code> (ou qualquer artigo/relatório seu) para a área pontilhada. Escolha o modo <strong>Fiel ao PDF 1:1</strong> (ou <em>ABNT</em> / <em>IEEE</em> / <em>Corporativo</em>) e clique em <strong>Compilar para DOCX</strong>.",
+    "guide.s2.tip":
+      "<strong>Dica:</strong> deixe marcada a opção <em>Executar motor TeX (LuaLaTeX)</em> para espelhar margens reais, contadores <code>.aux</code> e gráficos vetoriais <code>TikZ</code>.",
+    "guide.s3.title": "Acompanhe o pipeline 4/4 e o selo OPC Tier 0",
+    "guide.s3.desc":
+      "O DocTeX exibe o tempo de cada estágio (Preparação, Motor TeX + IR, Emissor OOXML/OMML e Validação OPC) e confirma o selo verde <strong>OPC Tier 0 Válido</strong> — garantindo abertura limpa no Word sem avisos de reparo.",
+    "guide.s3.tip":
+      "Clique em <strong>Abrir DOCX</strong> ou <strong>Abrir PDF de referência</strong> para comparar os dois documentos lado a lado.",
+    "guide.s4.title": "Inspecione diagnósticos clicáveis (se houver avisos)",
+    "guide.s4.desc":
+      "Ao testar projetos mais complexos, qualquer macro ou pacote ainda sem suporte completo aparece na aba <strong>Diagnósticos</strong>. Clique em um item para abrir o <em>Inspetor de Código-Fonte</em> com a linha exata destacada e a sugestão de correção.",
+    "guide.s4.tip":
+      "Você também pode ativar a opção <em>Salvar relatório técnico report-schema v2</em> para anexar o JSON completo em uma Issue do GitHub.",
+    "guide.s5.title": "Valide no Microsoft Word e envie seu feedback",
+    "guide.s5.desc":
+      "Abra o <code>.docx</code> no Microsoft Word (ou LibreOffice Writer) e confira quatro pontos essenciais: clique na equação <code>(1)</code> para editá-la no editor nativo <strong>OMML</strong>, pressione <code>Ctrl+A</code> / <code>Cmd+A</code> e depois <code>F9</code> para atualizar campos <code>SEQ</code>/<code>REF</code>, e compare margens, tabela e caixa <code>tcolorbox</code> com o PDF.",
+    "guide.s5.ctaFidelity": "Relatar divergência PDF × Word →",
+    "guide.s5.ctaDiscuss": "Compartilhar resultado nas Discussions",
     "comm.eyebrow": "Open-Source & Comunidade",
     "rm.eyebrow": "Plano de Desenvolvimento Aberto",
     "rm.title": "Roadmap público e Issues prontas para contribuir",
@@ -183,6 +224,7 @@ const STRINGS = {
     "nav.arch": "Architecture",
     "nav.how": "How it works",
     "nav.download": "Download",
+    "nav.guide": "How to test",
     "nav.roadmap": "Roadmap",
     "nav.community": "Community",
     "hero.badge": "Open-Source MIT • Rust + Tauri v2",
@@ -286,6 +328,46 @@ const STRINGS = {
     "dl.copied": "Copied!",
     "dl.prereq":
       '<strong>Prerequisites:</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> and a TeX engine (the app installs <strong>TinyTeX-1</strong> and <strong>CMU</strong> fonts in 1 click under the <em>Environment</em> tab).',
+    "guide.eyebrow": "Hands-On Guide • 2 minutes",
+    "guide.title": "Step-by-step: how to test DocTeX",
+    "guide.subtitle":
+      "Watch the 26-second walkthrough video, download the ready-to-compile sample <code>.tex</code>, and verify 1:1 fidelity of the generated <code>.docx</code> in Microsoft Word.",
+    "guide.kitTag": "Official Test Kit",
+    "guide.kitTitle": "Test right now with a ready .tex",
+    "guide.kitDesc":
+      "No need to prepare your own document first: download the official sample already verified with OMML equations, cross-references, a booktabs table, and a tcolorbox callout.",
+    "guide.kit1": "Editable numbered equation in native <code>OMML</code>",
+    "guide.kit2": "Dynamic <code>SEQ</code> / <code>REF</code> cross-references updatable with <code>F9</code>",
+    "guide.kit3": "<code>booktabs</code> table with <code>xcolor</code> row shading",
+    "guide.kit4": "Styled <code>tcolorbox</code> callout box (module M13)",
+    "guide.dlSample": "Download exemplo-doctex.tex ↓",
+    "guide.dlApp": "Download Desktop App (v0.1.0)",
+    "guide.zoom": "Click to zoom",
+    "guide.s1.title": "Install the App and check the Environment tab",
+    "guide.s1.desc":
+      "Download the installer for your OS above and launch <strong>DocTeX</strong>. Under the <strong>Environment</strong> tab, click <em>Check environment</em>: the app automatically detects <code>LuaLaTeX</code>, <code>BibTeX</code>, <code>Pandoc</code>, <code>dvisvgm</code>, and all 13 <strong>CMU</strong> fonts.",
+    "guide.s1.tip":
+      "<strong>No TeX installed yet?</strong> Click <em>Install TinyTeX-1</em> and <em>Install CMU fonts</em> right inside the app — takes under 1 minute. On macOS (unsigned preview), right-click → <em>Open</em> on first launch.",
+    "guide.s2.title": "Drag exemplo-doctex.tex and pick a style profile",
+    "guide.s2.desc":
+      "Switch to the <strong>Compile</strong> tab and drag <code>exemplo-doctex.tex</code> (or any paper/report of yours) onto the dropzone. Choose <strong>Faithful 1:1 PDF</strong> (or <em>ABNT</em> / <em>IEEE</em> / <em>Corporate</em>) and click <strong>Compile to DOCX</strong>.",
+    "guide.s2.tip":
+      "<strong>Tip:</strong> keep <em>Run TeX engine (LuaLaTeX)</em> checked to mirror real page margins, <code>.aux</code> counters, and vector <code>TikZ</code> graphics.",
+    "guide.s3.title": "Watch the 4/4 pipeline and OPC Tier 0 badge",
+    "guide.s3.desc":
+      "DocTeX reports live timings for every stage (Preparation, TeX Engine + IR, OOXML/OMML Emitter, and OPC Validation) and confirms the green <strong>OPC Tier 0 Valid</strong> badge — guaranteeing clean Word opening with zero repair warnings.",
+    "guide.s3.tip":
+      "Click <strong>Open DOCX</strong> or <strong>Open reference PDF</strong> to inspect both documents side by side.",
+    "guide.s4.title": "Inspect clickable diagnostics (when warnings occur)",
+    "guide.s4.desc":
+      "When testing complex projects, any macro or package with partial support is listed under <strong>Diagnostics</strong>. Click any entry to open the <em>Source Inspector</em> highlighting the exact line and suggested fix.",
+    "guide.s4.tip":
+      "You can also enable <em>Save report-schema v2 technical report</em> to attach the structured JSON to a GitHub Issue.",
+    "guide.s5.title": "Verify in Microsoft Word and share your feedback",
+    "guide.s5.desc":
+      "Open the generated <code>.docx</code> in Microsoft Word (or LibreOffice Writer) and verify four checks: click equation <code>(1)</code> to edit it in the native <strong>OMML</strong> editor, press <code>Ctrl+A</code> / <code>Cmd+A</code> then <code>F9</code> to refresh <code>SEQ</code>/<code>REF</code> fields, and compare margins, table styling, and <code>tcolorbox</code> against the PDF.",
+    "guide.s5.ctaFidelity": "Report PDF × Word mismatch →",
+    "guide.s5.ctaDiscuss": "Share test results in Discussions",
     "comm.eyebrow": "Open-Source & Community",
     "rm.eyebrow": "Open Development Plan",
     "rm.title": "Public Roadmap & Ready-to-Claim Issues",
@@ -646,6 +728,40 @@ function init() {
       }, 1800);
     } catch {
       // Fallback silencioso
+    }
+  });
+
+  const lightbox = document.getElementById("guide-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxCaption = document.getElementById("lightbox-caption");
+
+  function closeLightbox() {
+    if (!lightbox) return;
+    lightbox.hidden = true;
+    document.body.style.overflow = "";
+  }
+
+  document.querySelectorAll(".guide-shot").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!lightbox || !lightboxImg || !lightboxCaption) return;
+      const src = btn.dataset.lightboxSrc || "";
+      const key = btn.dataset.lightboxI18n || "";
+      const caption = STRINGS[state.lang]?.[key] || btn.querySelector("img")?.alt || "";
+      lightboxImg.src = src;
+      lightboxImg.alt = caption;
+      lightboxCaption.textContent = caption;
+      lightbox.hidden = false;
+      document.body.style.overflow = "hidden";
+    });
+  });
+
+  lightbox?.querySelectorAll("[data-lightbox-close]").forEach((el) => {
+    el.addEventListener("click", closeLightbox);
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && lightbox && !lightbox.hidden) {
+      closeLightbox();
     }
   });
 
