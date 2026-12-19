@@ -182,7 +182,7 @@ jobs:
             -path "*/release/bundle/msi/*.msi" -o \
             -path "*/release/bundle/nsis/*.exe" -o \
             -path "*/release/bundle/deb/*.deb" -o \
-            -path "*/release/bundle/appimage/*.AppImage" \
+            -path "*/release/bundle/appimage/DocTeX*.AppImage" \
           \) ! -name "*-uninstall*" -exec cp {} dist-desktop/ \;
           ls -la dist-desktop
 

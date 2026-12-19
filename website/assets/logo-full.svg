@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 88" fill="none" role="img" aria-label="DocTeX">
+  <defs>
+    <linearGradient id="lf-bg" x1="8" y1="6" x2="78" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1F3A"/>
+      <stop offset="52%" stop-color="#134E7A"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="8" width="72" height="72" rx="18" fill="url(#lf-bg)"/>
+  <rect x="8" y="10" width="68" height="68" rx="16" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.2"/>
+  <path d="M22 25H37C47.4934 25 56 33.0589 56 44C56 54.9411 47.4934 63 37 63H22V25Z" stroke="#F8FAFC" stroke-width="5.8" stroke-linejoin="round"/>
+  <path d="M31 44H46.5" stroke="#5EEAD4" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M41 37.5L47.5 44L41 50.5" stroke="#5EEAD4" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="94" y="57" fill="#0F172A" font-family="Georgia, 'Times New Roman', serif" font-size="44" font-weight="700" letter-spacing="-0.8">DocT<tspan dy="6" font-size="41" fill="#0D9488">E</tspan><tspan dy="-6">X</tspan></text>
+</svg>
