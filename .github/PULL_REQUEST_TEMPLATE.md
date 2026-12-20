@@ -18,6 +18,7 @@
 - [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - [ ] `cargo test --workspace --locked --no-fail-fast` em `core/` (e em `desktop/src-tauri/` quando alterar o Desktop)
 - [ ] Validação de integridade OPC Tier 0 dos `.docx` gerados (`doctex validate`, quando aplicável)
+- [ ] Site oficial (`website/` — PT-BR e EN) atualizado para refletir alterações, novidades ou Issue concluída (ou confirmado sem impacto visível)
 - [ ] GitHub Actions aprovado em `ubuntu-24.04`, `macos-latest` e `windows-latest`
 
 <!-- Informe aqui a contagem de testes e o sistema operacional usado na validação local. -->

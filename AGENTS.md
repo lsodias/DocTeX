@@ -74,6 +74,12 @@ Coordene previamente na Issue (e adicione o label `hotspot:*`) antes de alterar:
   em `core/`. Nunca versione caches, saídas temporárias nem configurações pessoais.
 - Adicione testes automatizados para novas funcionalidades e regressões (preferindo
   testes determinísticos que rodem nos 3 SOs) e atualize a documentação técnica afetada.
+- **Atualização obrigatória do site oficial (`website/`):** sempre que houver qualquer
+  alteração relevante, novidade de produto, ajuste de arquitetura/instalação, release
+  ou Issue concluída, **atualize o site oficial** (`website/index.html`, `website/app.js`
+  com paridade 100% **PT-BR e EN**, `website/styles.css` e mídia/capturas quando aplicável)
+  no mesmo PR (ou em PR imediato de fechamento) para manter `https://lsodias.github.io/DocTeX/`
+  sempre sincronizado com o estado real do DocTeX.
 - Sem autorização expressa do proprietário, **nunca** execute `git push --force`,
   `git reset --hard` ou exclusão de arquivos/branches importantes.
 
@@ -98,7 +104,7 @@ Coordene previamente na Issue (e adicione o label `hotspot:*`) antes de alterar:
    - Adicione somente os arquivos da tarefa e revise `git diff --cached`.
    - Crie commits descritivos em **português** e publique com `git push -u origin HEAD`.
    - Abra um **pull request em rascunho (`--draft`)** para `main` preenchendo o
-     template de PR (Issue vinculada, resumo, trilha, testes e limitações).
+     template de PR (Issue vinculada, resumo, trilha, testes, atualização do site `website/` e limitações).
    - Mantenha a branch atualizada com `origin/main` se houver mudanças concorrentes.
 4. **CI e integração:**
    - Acompanhe o GitHub Actions até a conclusão nos **três sistemas operacionais**
