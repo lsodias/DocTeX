@@ -60,6 +60,32 @@ class StageBundledRuntimeTests(unittest.TestCase):
                 sbr.CANONICAL_FONT_SHA256.clear()
                 sbr.CANONICAL_FONT_SHA256.update(orig)
 
+    def test_download_from_mirrors_falls_back_on_error(self):
+        with TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "fonts.zip"
+            calls = []
+            orig = sbr.download_verified
+
+            def fake_download(url, target, expected_sha256, *, allowed_hosts=None, timeout=120):
+                calls.append(url)
+                if len(calls) == 1:
+                    raise OSError("SSL certificate error on mirror 1")
+                target.write_bytes(b"ok-zip")
+                return target
+
+            try:
+                sbr.download_verified = fake_download
+                out = sbr.download_from_mirrors(
+                    ["https://mirror1.example/a.zip", "https://mirror2.example/a.zip"],
+                    dest,
+                    None,
+                )
+                self.assertEqual(out, dest)
+                self.assertEqual(dest.read_bytes(), b"ok-zip")
+                self.assertEqual(len(calls), 2)
+            finally:
+                sbr.download_verified = orig
+
 
 if __name__ == "__main__":
     unittest.main()

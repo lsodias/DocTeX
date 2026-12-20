@@ -1,9 +1,12 @@
 .DS_Store
 ._*
+__pycache__/
+*.pyc
 /core/target/
 /tests/output/
 .env
 .env.*
 
-# Configuração local do Cargo neste checkout
+# Configuração local do Cargo e pastas privadas locais neste checkout
 /.cargo/config.toml
+/elementos-textuais/
