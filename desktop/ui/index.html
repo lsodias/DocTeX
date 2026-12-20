@@ -10,7 +10,7 @@
     <div class="app-shell">
       <header class="topbar">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">D</div>
+          <img class="brand-logo" src="./logo-mark.svg" alt="" width="38" height="38" />
           <div>
             <h1>DocTeX</h1>
             <p class="subtitle">Compilador LaTeX (.tex) → Word (.docx) nativo e editável</p>
@@ -29,10 +29,20 @@
           </button>
         </nav>
 
-        <button id="env-pill" class="env-pill checking" title="Ver status do ambiente">
-          <span class="dot"></span>
-          <span id="env-pill-text">Verificando ambiente...</span>
-        </button>
+        <div class="topbar-actions">
+          <button
+            id="btn-report-issue"
+            class="btn ghost small"
+            type="button"
+            title="Abrir formulários de bug ou divergência visual no GitHub do DocTeX"
+          >
+            Relatar problema ↗
+          </button>
+          <button id="env-pill" class="env-pill checking" title="Ver status do ambiente">
+            <span class="dot"></span>
+            <span id="env-pill-text">Verificando ambiente...</span>
+          </button>
+        </div>
       </header>
 
       <main class="content">
