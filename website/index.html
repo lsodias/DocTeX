@@ -339,7 +339,7 @@ A Equação~<span class="tok-cmd">\eqref</span>{eq:energia} define o balanço:
                 </div>
                 <div class="crate-item highlight">
                   <code>desktop/ (Tauri v2)</code>
-                  <span data-i18n="arch.cr8">UI multiplataforma consumindo <code>core/*</code> direto, diagnósticos clicáveis e Assistente TinyTeX/CMU.</span>
+                  <span data-i18n="arch.cr8">UI multiplataforma consumindo <code>core/*</code> direto, diagnósticos clicáveis e runtime Tudo-em-Um offline (Pandoc + TinyTeX + CMU).</span>
                 </div>
               </div>
 
@@ -512,7 +512,7 @@ doctex validate artigo.docx</code></pre>
 
             <div class="dl-footer">
               <span data-i18n="dl.prereq">
-                <strong>Pré-requisitos:</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> e um motor TeX (o próprio app instala <strong>TinyTeX-1</strong> e fontes <strong>CMU</strong> com 1 clique na aba <em>Ambiente</em>).
+                <strong>Pré-requisitos (v0.1.0):</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> e um motor TeX (o app instala <strong>TinyTeX</strong> e fontes <strong>CMU</strong> na aba <em>Ambiente</em>). <strong>Novidade na v0.1.1 (pronta na <code>main</code>):</strong> instalador <strong>Tudo-em-Um</strong> 100% offline já embutindo Pandoc, TinyTeX e fontes CMU — zero dependências externas!
               </span>
               <a
                 id="link-checksums"
@@ -758,11 +758,11 @@ doctex validate artigo.docx</code></pre>
                 <span class="ms-ver">v0.1.1</span>
                 <span class="ms-status now" data-i18n="rm.m2.status">Próxima</span>
               </div>
-              <h3 data-i18n="rm.m2.title">Polimento &amp; Feedback Real</h3>
+              <h3 data-i18n="rm.m2.title">Tudo-em-Um &amp; Polimento</h3>
               <ul>
-                <li data-i18n="rm.m2.i1">Correções rápidas dos primeiros bugs e divergências PDF × Word</li>
-                <li data-i18n="rm.m2.i2">Botão “Relatar problema” e novos ícones oficiais no Desktop</li>
-                <li data-i18n="rm.m2.i3">Expansão de testes de regressão com documentos reais da comunidade</li>
+                <li data-i18n="rm.m2.i1"><strong>Concluído (#59):</strong> Instalador Tudo-em-Um (Pandoc 3.15 + TinyTeX + 13 fontes CMU offline)</li>
+                <li data-i18n="rm.m2.i2">Botão “Relatar problema” e novos ícones oficiais no App Desktop (#34)</li>
+                <li data-i18n="rm.m2.i3">Correções rápidas dos primeiros feedbacks e divergências PDF × Word</li>
               </ul>
             </article>
 
