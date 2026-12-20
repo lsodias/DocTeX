@@ -13,6 +13,18 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_opener::OpenerExt;
 
 pub const EVENT_COMPILE_PROGRESS: &str = "doctex://compile-progress";
+pub const ISSUE_TRACKER_URL: &str = "https://github.com/lsodias/DocTeX/issues/new/choose";
+
+/// Permite abrir externamente apenas URLs oficiais pré-autorizadas do repositório DocTeX.
+pub fn validate_official_external_url(raw: &str) -> Result<&'static str, String> {
+    match raw.trim() {
+        ISSUE_TRACKER_URL => Ok(ISSUE_TRACKER_URL),
+        "https://github.com/lsodias/DocTeX/discussions" => {
+            Ok("https://github.com/lsodias/DocTeX/discussions")
+        }
+        other => Err(format!("URL externa não autorizada: '{other}'")),
+    }
+}
 
 /// Valida se um caminho local pode ser aberto com segurança pelo aplicativo padrão do SO.
 pub fn validate_openable_path(raw: &str) -> Result<PathBuf, String> {
@@ -115,4 +127,28 @@ pub fn open_local_path(app: AppHandle, path: String) -> Result<(), String> {
     app.opener()
         .open_path(valid.to_string_lossy().into_owned(), None::<&str>)
         .map_err(|e| format!("não foi possível abrir '{}': {e}", valid.display()))
+}
+
+#[tauri::command]
+pub fn open_issue_tracker(app: AppHandle) -> Result<(), String> {
+    let url = validate_official_external_url(ISSUE_TRACKER_URL)?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("não foi possível abrir o navegador em '{url}': {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_only_official_doctex_external_urls() {
+        assert_eq!(
+            validate_official_external_url(ISSUE_TRACKER_URL).unwrap(),
+            ISSUE_TRACKER_URL
+        );
+        assert!(validate_official_external_url("https://example.com").is_err());
+        assert!(validate_official_external_url("javascript:alert(1)").is_err());
+        assert!(validate_official_external_url("file:///etc/passwd").is_err());
+    }
 }

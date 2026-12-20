@@ -165,8 +165,8 @@ const STRINGS = {
     "rm.m2.status": "Em finalização",
     "rm.m2.title": "Tudo-em-Um & Polimento",
     "rm.m2.i1": "<strong>Concluído (#59):</strong> Instalador Tudo-em-Um (Pandoc 3.15 + TinyTeX + 13 fontes CMU offline)",
-    "rm.m2.i2": "Botão “Relatar problema” e novos ícones oficiais no App Desktop (#34)",
-    "rm.m2.i3": "Correções rápidas dos primeiros feedbacks e divergências PDF × Word",
+    "rm.m2.i2": "<strong>Concluído (#34):</strong> Botão “Relatar problema” e novos ícones oficiais no App Desktop",
+    "rm.m2.i3": "Pronta para publicação da release <code>v0.1.1</code> e ajustes dos primeiros feedbacks",
     "rm.m3.status": "Planejada",
     "rm.m3.title": "Módulos Acadêmicos & ABNT",
     "rm.m3.i1": "<code>biblatex</code> / <code>biber</code> e citações <code>abntex2cite</code> (M22)",
@@ -382,8 +382,8 @@ const STRINGS = {
     "rm.m2.status": "Wrapping up",
     "rm.m2.title": "All-in-One & Polish",
     "rm.m2.i1": "<strong>Done (#59):</strong> Offline All-in-One installer (Pandoc 3.15 + TinyTeX + 13 CMU fonts)",
-    "rm.m2.i2": "In-app 'Report issue' shortcut and official SVG icons in Desktop (#34)",
-    "rm.m2.i3": "Fast fixes for early community feedback and PDF × Word mismatches",
+    "rm.m2.i2": "<strong>Done (#34):</strong> In-app 'Report issue' button and official SVG icons in Desktop",
+    "rm.m2.i3": "Ready for the <code>v0.1.1</code> release cut and early community feedback fixes",
     "rm.m3.status": "Planned",
     "rm.m3.title": "Academic & ABNT Modules",
     "rm.m3.i1": "<code>biblatex</code> / <code>biber</code> and <code>abntex2cite</code> citations (M22)",
@@ -447,13 +447,6 @@ function detectOS() {
 }
 
 const FALLBACK_ISSUES = [
-  {
-    number: 34,
-    title: "[v0.1.1] Botão 'Relatar problema' e aplicação dos novos ícones oficiais no App Desktop",
-    html_url: `https://github.com/${REPO}/issues/34`,
-    labels: ["trilha:desktop", "good first issue", "help wanted"],
-    assigned: false,
-  },
   {
     number: 35,
     title: "[v0.2.0] M22: Suporte a biblatex/biber e citações abntex2cite",

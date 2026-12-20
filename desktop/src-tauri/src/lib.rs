@@ -31,6 +31,7 @@ pub fn run() {
             commands::install_tinytex,
             commands::prepare_bundled_environment,
             commands::open_local_path,
+            commands::open_issue_tracker,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao inicializar o aplicativo DocTeX Desktop");

@@ -368,6 +368,18 @@ function bindEvents() {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
   $("env-pill").addEventListener("click", () => switchTab("environment"));
+  $("btn-report-issue")?.addEventListener("click", async () => {
+    const issueUrl = "https://github.com/lsodias/DocTeX/issues/new/choose";
+    if (invoke) {
+      try {
+        await invoke("open_issue_tracker");
+        return;
+      } catch {
+        // Fallback para navegador padrão caso falhe via plugin
+      }
+    }
+    window.open(issueUrl, "_blank", "noopener,noreferrer");
+  });
 
   document.querySelectorAll("#mode-grid .mode-card").forEach((card) => {
     card.addEventListener("click", () => {
