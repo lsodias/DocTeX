@@ -58,6 +58,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         suppress_next_parindent: true,
         last_block_was_float: false,
         last_block_was_page_break: false,
+        last_block_was_callout: false,
         has_emitted_content_before: false,
         abstract_label: layout
             .and_then(|l| l.abstract_name.clone())
@@ -356,6 +357,7 @@ pub(crate) struct EmitState<'a> {
     pub(crate) suppress_next_parindent: bool,
     pub(crate) last_block_was_float: bool,
     pub(crate) last_block_was_page_break: bool,
+    pub(crate) last_block_was_callout: bool,
     pub(crate) has_emitted_content_before: bool,
     pub(crate) abstract_label: String,
     pub(crate) figure_label: String,
@@ -484,6 +486,9 @@ pub(crate) fn emit_block(
     align_override: Option<TextAlign>,
     out: &mut String,
 ) {
+    if !matches!(block, Block::Callout { .. }) {
+        state.last_block_was_callout = false;
+    }
     match block {
         Block::Heading {
             level,

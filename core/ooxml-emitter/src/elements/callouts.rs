@@ -20,6 +20,9 @@ pub(crate) fn emit_callout_block(
     body: &[Block],
     out: &mut String,
 ) {
+    let preceded_by_spacing = state.last_block_was_callout
+        || state.suppress_next_parindent
+        || !state.has_emitted_content_before;
     state.last_block_was_float = false;
     state.last_block_was_page_break = false;
     state.has_emitted_content_before = true;
@@ -28,11 +31,14 @@ pub(crate) fn emit_callout_block(
     let bg_hex = bg_color.unwrap_or(if compact { "FFFFFF" } else { "F7FAFC" });
     let width_twips = state.content_width_twips;
 
-    // Espaçamento sutil acima da caixa para separar visualmente do bloco anterior
-    out.push_str(
-        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="140" w:lineRule="exact"/></w:pPr></w:p>
+    // Só emite espaçador antes da caixa quando o bloco anterior não fornece espaçamento próprio
+    // (evita vão duplicado logo após títulos `Heading*` ou entre duas caixas consecutivas).
+    if !preceded_by_spacing {
+        out.push_str(
+            r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="140" w:lineRule="exact"/></w:pPr></w:p>
 "#,
-    );
+        );
+    }
 
     out.push_str("<w:tbl>\n");
     if compact {
@@ -56,10 +62,10 @@ pub(crate) fn emit_callout_block(
   </w:tblBorders>
   <w:tblLayout w:type="autofit"/>
   <w:tblCellMar>
-    <w:top w:w="55" w:type="dxa"/>
-    <w:left w:w="80" w:type="dxa"/>
-    <w:bottom w:w="55" w:type="dxa"/>
-    <w:right w:w="80" w:type="dxa"/>
+    <w:top w:w="35" w:type="dxa"/>
+    <w:left w:w="75" w:type="dxa"/>
+    <w:bottom w:w="35" w:type="dxa"/>
+    <w:right w:w="75" w:type="dxa"/>
   </w:tblCellMar>
 </w:tblPr>
 <w:tblGrid><w:gridCol w:w="1440"/></w:tblGrid>
@@ -80,9 +86,9 @@ pub(crate) fn emit_callout_block(
   </w:tblBorders>
   <w:tblLayout w:type="fixed"/>
   <w:tblCellMar>
-    <w:top w:w="110" w:type="dxa"/>
+    <w:top w:w="85" w:type="dxa"/>
     <w:left w:w="160" w:type="dxa"/>
-    <w:bottom w:w="110" w:type="dxa"/>
+    <w:bottom w:w="85" w:type="dxa"/>
     <w:right w:w="160" w:type="dxa"/>
   </w:tblCellMar>
 </w:tblPr>
@@ -105,10 +111,10 @@ pub(crate) fn emit_callout_block(
         };
         out.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc>");
         out.push_str(&format!(
-            r#"<w:tcPr><w:tcW w:w="{width_twips}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="{frame_hex}"/><w:tcMar><w:top w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/></w:tcMar></w:tcPr>"#
+            r#"<w:tcPr><w:tcW w:w="{width_twips}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="{frame_hex}"/><w:tcMar><w:top w:w="45" w:type="dxa"/><w:bottom w:w="45" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>"#
         ));
         out.push_str(
-            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:keepNext/><w:spacing w:before="0" w:after="0"/><w:ind w:left="0" w:firstLine="0"/></w:pPr>"#,
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:keepNext/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:firstLine="0"/></w:pPr>"#,
         );
         if let Some(lbl) = label {
             let bm_num = state.alloc_bookmark_num();
@@ -129,7 +135,7 @@ pub(crate) fn emit_callout_block(
     out.push_str("<w:tr><w:tc>");
     if compact {
         out.push_str(&format!(
-            r#"<w:tcPr><w:tcW w:w="0" w:type="auto"/><w:shd w:val="clear" w:color="auto" w:fill="{bg_hex}"/></w:tcPr>"#
+            r#"<w:tcPr><w:tcW w:w="0" w:type="auto"/><w:shd w:val="clear" w:color="auto" w:fill="{bg_hex}"/><w:vAlign w:val="center"/></w:tcPr>"#
         ));
     } else {
         out.push_str(&format!(
@@ -142,6 +148,7 @@ pub(crate) fn emit_callout_block(
     let inner_width = width_twips.saturating_sub(320).max(1440);
     state.content_width_twips = inner_width;
     state.suppress_next_parindent = true;
+    state.last_block_was_callout = false;
 
     // No LaTeX (`tcolorbox` = `minipage`), `\footnote{...}` é renderizado no rodapé interno da própria caixa
     // com marcadores alfabéticos sobrescritos (`a`, `b`, `c`...) e linha divisória curta.
@@ -167,7 +174,7 @@ pub(crate) fn emit_callout_block(
         && let Block::Paragraph { content, .. } = &rewritten_body[0]
     {
         cell_xml.push_str(
-            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="left"/><w:spacing w:before="0" w:after="0"/><w:ind w:left="0" w:firstLine="0"/></w:pPr>"#,
+            r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="left"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:firstLine="0"/></w:pPr>"#,
         );
         emit_inlines(state, content, &mut cell_xml);
         cell_xml.push_str("</w:p>\n");
@@ -193,12 +200,13 @@ pub(crate) fn emit_callout_block(
     out.push_str("</w:tc></w:tr>\n");
     out.push_str("</w:tbl>\n");
 
-    // Espaçamento sutil abaixo da caixa
+    // Espaçamento único abaixo da caixa (separa tabelas consecutivas no Word em proporção fiel ao LaTeX)
     out.push_str(
-        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="140" w:lineRule="exact"/></w:pPr></w:p>
+        r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="150" w:lineRule="exact"/></w:pPr></w:p>
 "#,
     );
     state.suppress_next_parindent = false;
+    state.last_block_was_callout = true;
 }
 
 fn callout_footnote_marker(index: usize) -> String {
@@ -293,7 +301,7 @@ fn emit_callout_internal_footnotes(
     // Linha fina horizontal (~38% da largura da caixa, espelhando `\footnoterule` do LaTeX em `tcolorbox`)
     let rule_right = inner_width_twips.saturating_mul(62) / 100;
     out.push_str(&format!(
-        r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/><w:pBdr><w:top w:val="single" w:sz="4" w:space="2" w:color="333333"/></w:pBdr><w:ind w:left="0" w:right="{rule_right}" w:firstLine="0"/><w:spacing w:before="120" w:after="20" w:line="20" w:lineRule="exact"/></w:pPr></w:p>
+        r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/><w:pBdr><w:top w:val="single" w:sz="4" w:space="2" w:color="333333"/></w:pBdr><w:ind w:left="0" w:right="{rule_right}" w:firstLine="0"/><w:spacing w:before="90" w:after="20" w:line="20" w:lineRule="exact"/></w:pPr></w:p>
 "#
     ));
 
@@ -305,7 +313,7 @@ fn emit_callout_internal_footnotes(
         };
         if fn_blocks.is_empty() {
             out.push_str(
-                r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/><w:ind w:left="140" w:firstLine="0"/><w:spacing w:before="0" w:after="20"/></w:pPr>"#,
+                r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/><w:ind w:left="140" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="210" w:lineRule="auto"/></w:pPr>"#,
             );
             emit_inlines(state, &[marker], out);
             out.push_str("</w:p>\n");
@@ -314,7 +322,7 @@ fn emit_callout_internal_footnotes(
         for (b_idx, block) in fn_blocks.iter().enumerate() {
             if let Block::Paragraph { content, .. } = block {
                 out.push_str(
-                    r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/><w:ind w:left="140" w:firstLine="0"/><w:spacing w:before="0" w:after="20"/></w:pPr>"#,
+                    r#"<w:p><w:pPr><w:pStyle w:val="FootnoteText"/><w:ind w:left="140" w:firstLine="0"/><w:spacing w:before="0" w:after="0" w:line="210" w:lineRule="auto"/></w:pPr>"#,
                 );
                 if b_idx == 0 {
                     let mut prefixed = Vec::with_capacity(content.len() + 1);

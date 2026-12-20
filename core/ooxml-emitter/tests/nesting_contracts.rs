@@ -535,6 +535,15 @@ fn callout_with_title_list_math_and_footnote_passes_opc_validator() {
     // `\fbox` compacto usa largura automática (`autofit`)
     assert!(doc_xml.contains(r#"<w:tblW w:w="0" w:type="auto"/>"#));
     assert!(doc_xml.contains(r#"<w:tblLayout w:type="autofit"/>"#));
+    // Sem espaçador duplicado entre Heading1 e primeira caixa, nem entre caixas consecutivas
+    assert!(
+        doc_xml.contains("Seção Sem Label</w:t></w:r></w:p>\n<w:tbl>"),
+        "não deve inserir parágrafo espaçador extra entre Heading1 (que já tem w:after) e o callout"
+    );
+    assert!(
+        !doc_xml.contains(r#"w:line="150" w:lineRule="exact"/></w:pPr></w:p>\n<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="140""#),
+        "caixas consecutivas devem ter apenas um parágrafo separador entre si"
+    );
     assert!(
         doc_xml.contains("<w:p/></w:tc>"),
         "caixa com corpo vazio deve encerrar <w:tc> com <w:p/> obrigatório"
