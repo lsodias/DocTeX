@@ -39,7 +39,9 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../scripts/setup_tinytex.py": "scripts/setup_tinytex.py"
+      "../../scripts/setup_tinytex.py": "scripts/setup_tinytex.py",
+      "../../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt",
+      "resources/bundled": "bundled"
     },
     "macOS": {
       "minimumSystemVersion": "11.0"

@@ -139,8 +139,49 @@ pub fn inspect_cmu_fonts_in_dir(dir: &Path) -> CmuFontsStatus {
     }
 }
 
+/// Diretórios candidatos onde as fontes CMU embutidas pelo instalador do DocTeX podem residir.
+pub fn bundled_fonts_dir_candidates(exe_dir: &Path) -> Vec<PathBuf> {
+    vec![
+        exe_dir.join("bundled").join("fonts"),
+        exe_dir.join("resources").join("bundled").join("fonts"),
+        exe_dir
+            .join("..")
+            .join("Resources")
+            .join("bundled")
+            .join("fonts"),
+        exe_dir
+            .join("..")
+            .join("Resources")
+            .join("resources")
+            .join("bundled")
+            .join("fonts"),
+        exe_dir
+            .join("..")
+            .join("lib")
+            .join("DocTeX")
+            .join("bundled")
+            .join("fonts"),
+        exe_dir
+            .join("..")
+            .join("lib")
+            .join("doctex-desktop")
+            .join("bundled")
+            .join("fonts"),
+    ]
+}
+
+/// Localiza o diretório de fontes CMU embutidas no pacote do DocTeX, se presente e não vazio.
+pub fn find_bundled_fonts_dir() -> Option<PathBuf> {
+    let exe_path = env::current_exe().ok()?;
+    let exe_dir = exe_path.parent()?;
+    bundled_fonts_dir_candidates(exe_dir)
+        .into_iter()
+        .find(|dir| dir.is_dir() && CMU_FONT_FILES.iter().any(|f| dir.join(f).is_file()))
+}
+
 /// Instala as fontes OpenType abertas Computer Modern Unicode (`CMU Serif`, `CMU Typewriter Text`,
-/// `CMU Sans Serif`) e `Latin Modern Math` (do TeX Live local) no diretório de fontes do usuário.
+/// `CMU Sans Serif`) e `Latin Modern Math` no diretório de fontes do usuário, priorizando fontes
+/// embutidas no instalador (100% offline) e usando `kpsewhich` do TeX Live como fallback.
 pub fn install_cmu_fonts() -> Result<FontInstallReport, String> {
     let Some(dest_dir) = resolve_user_fonts_dir() else {
         return Err(
@@ -149,12 +190,24 @@ pub fn install_cmu_fonts() -> Result<FontInstallReport, String> {
         );
     };
 
-    install_cmu_fonts_into(&dest_dir, find_tex_binary("kpsewhich").as_deref())
+    install_cmu_fonts_with_sources(
+        &dest_dir,
+        find_tex_binary("kpsewhich").as_deref(),
+        find_bundled_fonts_dir().as_deref(),
+    )
 }
 
 pub fn install_cmu_fonts_into(
     dest_dir: &Path,
     kpsewhich: Option<&Path>,
+) -> Result<FontInstallReport, String> {
+    install_cmu_fonts_with_sources(dest_dir, kpsewhich, None)
+}
+
+pub fn install_cmu_fonts_with_sources(
+    dest_dir: &Path,
+    kpsewhich: Option<&Path>,
+    bundled_fonts_dir: Option<&Path>,
 ) -> Result<FontInstallReport, String> {
     fs::create_dir_all(dest_dir).map_err(|e| {
         format!(
@@ -178,14 +231,19 @@ pub fn install_cmu_fonts_into(
     let mut failed = Vec::new();
 
     for &fname in CMU_FONT_FILES {
-        let found = kpsewhich.and_then(|kpse| {
-            std::process::Command::new(kpse)
-                .arg(fname)
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
-                .filter(|p| p.is_file())
+        let from_bundle = bundled_fonts_dir
+            .map(|dir| dir.join(fname))
+            .filter(|p| p.is_file());
+        let found = from_bundle.or_else(|| {
+            kpsewhich.and_then(|kpse| {
+                std::process::Command::new(kpse)
+                    .arg(fname)
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
+                    .filter(|p| p.is_file())
+            })
         });
 
         if let Some(src) = found {
@@ -209,7 +267,7 @@ pub fn install_cmu_fonts_into(
 
     if installed.is_empty() {
         return Err(
-            "nenhuma fonte Computer Modern Unicode / Latin Modern Math foi localizada no TeX Live."
+            "nenhuma fonte Computer Modern Unicode / Latin Modern Math foi localizada no pacote embutido nem no TeX Live."
                 .to_string(),
         );
     }
@@ -252,5 +310,31 @@ mod tests {
         assert!(full.missing_files.is_empty());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn installs_cmu_fonts_from_bundled_dir_without_kpsewhich() {
+        let base = env::temp_dir().join(format!(
+            "doctex-bundled-fonts-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let bundled = base.join("bundled_fonts");
+        let dest = base.join("user_fonts");
+        fs::create_dir_all(&bundled).unwrap();
+
+        for &fname in CMU_FONT_FILES {
+            fs::write(bundled.join(fname), b"OTTO-dummy-font").unwrap();
+        }
+
+        let report = install_cmu_fonts_with_sources(&dest, None, Some(&bundled)).unwrap();
+        assert_eq!(report.installed.len(), CMU_FONT_FILES.len());
+        assert!(report.missing.is_empty());
+        assert!(report.failed.is_empty());
+        assert!(inspect_cmu_fonts_in_dir(&dest).ready);
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

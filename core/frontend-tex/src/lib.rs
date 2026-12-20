@@ -12,7 +12,7 @@ pub mod report_directives;
 pub use colors_and_tables::{ColorPalette, rewrite_tables_and_colors_for_pandoc};
 pub use frontend::{FrontendInput, PandocFrontend, TexFrontend};
 pub use macros::{MacroExpansionResult, expand_custom_macros};
-pub use pandoc::find_pandoc;
+pub use pandoc::{find_bundled_pandoc, find_pandoc};
 pub use pipeline::{
     FrontendConfig, FrontendError, compile_tex_to_ir, compile_tex_to_ir_with_frontend,
 };

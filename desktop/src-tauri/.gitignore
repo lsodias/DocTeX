@@ -1,2 +1,4 @@
 /gen/
 /target/
+/resources/bundled/*
+!/resources/bundled/README.txt
