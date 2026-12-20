@@ -9,7 +9,7 @@ use std::io::{Cursor, Read};
 
 use tex2docx_ir::{
     Block, Document, GeneratedListKind, Inline, LabelEntry, LabelKind, LayoutMetadata, Metadata,
-    RefKind, TableCell, TableRow, TextAlign, make_bookmark_id,
+    RefKind, TableCell, TableRow, TextAlign, TextMark, make_bookmark_id,
 };
 use tex2docx_ooxml_emitter::emit_docx_bytes;
 use zip::ZipArchive;
@@ -440,11 +440,26 @@ fn callout_with_title_list_math_and_footnote_passes_opc_validator() {
         },
     );
     doc.blocks = vec![
+        Block::Heading {
+            level: 1,
+            numbered: true,
+            label: None,
+            content: vec![Inline::plain("Seção Sem Label")],
+            span: None,
+        },
         Block::Callout {
-            title: Some(vec![Inline::plain("Nota Importante")]),
+            title: Some(vec![
+                Inline::plain("Resumo "),
+                Inline::Text {
+                    text: "Executivo".to_string(),
+                    marks: vec![TextMark::Bold],
+                    color: None,
+                },
+            ]),
             frame_color: Some("1F4E79".to_string()),
             bg_color: Some("EBF3FA".to_string()),
             label: Some("box:nota".to_string()),
+            compact: false,
             body: vec![
                 Block::Paragraph {
                     style: None,
@@ -478,9 +493,23 @@ fn callout_with_title_list_math_and_footnote_passes_opc_validator() {
         },
         Block::Callout {
             title: None,
+            frame_color: Some("333333".to_string()),
+            bg_color: Some("FFFFFF".to_string()),
+            label: None,
+            compact: true,
+            body: vec![Block::Paragraph {
+                style: None,
+                content: vec![Inline::plain("Caixa fbox compacta.")],
+                span: None,
+            }],
+            span: None,
+        },
+        Block::Callout {
+            title: None,
             frame_color: Some("CBD5E0".to_string()),
             bg_color: Some("FFFFFF".to_string()),
             label: None,
+            compact: false,
             body: vec![],
             span: None,
         },
@@ -488,17 +517,24 @@ fn callout_with_title_list_math_and_footnote_passes_opc_validator() {
 
     let parts = emit_and_extract_xml_parts(&doc);
     let doc_xml = &parts["word/document.xml"];
-    let footnotes_xml = &parts["word/footnotes.xml"];
 
+    // Seção numerada sem `\label` recebe contador sequencial "1"
+    assert!(doc_xml.contains(">1</w:t>"));
+    assert!(doc_xml.contains("Seção Sem Label"));
     assert!(doc_xml.contains(r#"w:color="1F4E79""#));
     assert!(doc_xml.contains(r#"w:fill="1F4E79""#));
     assert!(doc_xml.contains(r#"w:fill="EBF3FA""#));
     assert!(doc_xml.contains(r#"<w:color w:val="FFFFFF"/>"#));
-    assert!(doc_xml.contains("Nota Importante"));
+    assert!(doc_xml.contains("Resumo "));
+    assert!(doc_xml.contains("Executivo"));
     assert!(doc_xml.contains("<m:oMath>"));
     assert!(doc_xml.contains(r#"<w:numId w:val="1"/>"#));
-    assert!(doc_xml.contains(r#"<w:footnoteReference w:id="1"/>"#));
-    assert!(footnotes_xml.contains("Nota dentro da caixa."));
+    // Nota de rodapé dentro da tcolorbox é renderizada no rodapé interno da própria caixa (`a` sobrescrito + FootnoteText)
+    assert!(doc_xml.contains("Nota dentro da caixa."));
+    assert!(doc_xml.contains(r#"<w:vertAlign w:val="superscript"/>"#));
+    // `\fbox` compacto usa largura automática (`autofit`)
+    assert!(doc_xml.contains(r#"<w:tblW w:w="0" w:type="auto"/>"#));
+    assert!(doc_xml.contains(r#"<w:tblLayout w:type="autofit"/>"#));
     assert!(
         doc_xml.contains("<w:p/></w:tc>"),
         "caixa com corpo vazio deve encerrar <w:tc> com <w:p/> obrigatório"

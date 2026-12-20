@@ -19,6 +19,7 @@ pub(crate) struct CalloutSpec {
     pub frame_color: Option<String>,
     pub bg_color: Option<String>,
     pub label: Option<String>,
+    pub compact: bool,
 }
 
 /// Reescreve ambientes `tcolorbox`, `mdframed`, `framed`, `shaded` e `\fbox`/`\framebox`
@@ -125,9 +126,10 @@ fn rewrite_body_callouts(
                 specs.insert(
                     id.clone(),
                     CalloutSpec {
-                        frame_color: Some("4A5568".to_string()),
+                        frame_color: Some("333333".to_string()),
                         bg_color: Some("FFFFFF".to_string()),
                         label: None,
+                        compact: true,
                     },
                 );
                 emit_rewritten_callout(&mut out, &id, None, inner_raw.trim());
@@ -220,6 +222,7 @@ fn parse_callout_options(
             frame_color,
             bg_color,
             label,
+            compact: false,
         },
     )
 }
@@ -281,6 +284,7 @@ where
                 frame_color: spec.frame_color,
                 bg_color: spec.bg_color,
                 label: spec.label,
+                compact: spec.compact,
                 body,
                 span: None,
             });
@@ -646,8 +650,10 @@ Primeiro par\'agrafo.
         assert_eq!(specs.len(), 2);
         assert_eq!(specs["001"].frame_color.as_deref(), Some("1F4E79"));
         assert_eq!(specs["001"].bg_color.as_deref(), Some("EBF3FA"));
-        assert_eq!(specs["002"].frame_color.as_deref(), Some("4A5568"));
+        assert!(!specs["001"].compact);
+        assert_eq!(specs["002"].frame_color.as_deref(), Some("333333"));
         assert_eq!(specs["002"].bg_color.as_deref(), Some("FFFFFF"));
+        assert!(specs["002"].compact);
 
         assert!(rewritten.contains("TEX2DOCXCALLOUTSTART001"));
         assert!(rewritten.contains("TEX2DOCXCALLOUTTITLESTART"));
@@ -665,6 +671,7 @@ Primeiro par\'agrafo.
                 frame_color: Some("1F4E79".to_string()),
                 bg_color: Some("EBF3FA".to_string()),
                 label: Some("box:1".to_string()),
+                compact: false,
             },
         );
         let raw_blocks = vec![

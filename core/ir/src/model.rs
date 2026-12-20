@@ -378,6 +378,8 @@ pub enum Block {
         bg_color: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         label: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        compact: bool,
         body: Vec<Block>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<SourceSpan>,
