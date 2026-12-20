@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "doctex-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3581,7 +3581,7 @@ dependencies = [
 
 [[package]]
 name = "tex2docx-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "tex2docx-frontend-tex",
@@ -3592,7 +3592,7 @@ dependencies = [
 
 [[package]]
 name = "tex2docx-frontend-tex"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3603,7 +3603,7 @@ dependencies = [
 
 [[package]]
 name = "tex2docx-graphics"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "resvg",
  "tex2docx-ir",
@@ -3612,7 +3612,7 @@ dependencies = [
 
 [[package]]
 name = "tex2docx-ir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3620,14 +3620,14 @@ dependencies = [
 
 [[package]]
 name = "tex2docx-math-omml"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tex2docx-ir",
 ]
 
 [[package]]
 name = "tex2docx-ooxml-emitter"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "roxmltree",
  "tex2docx-ir",
@@ -3637,7 +3637,7 @@ dependencies = [
 
 [[package]]
 name = "tex2docx-tex-runner"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tex2docx-ir",
 ]

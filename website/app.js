@@ -1,5 +1,5 @@
 const REPO = "lsodias/DocTeX";
-const FALLBACK_VERSION = "v0.1.0";
+const FALLBACK_VERSION = "v0.1.1";
 
 const STRINGS = {
   pt: {
@@ -10,7 +10,7 @@ const STRINGS = {
     "nav.guide": "Como testar",
     "nav.roadmap": "Roadmap",
     "nav.community": "Comunidade",
-    "hero.badge": "Open-Source MIT • Rust + Tauri v2",
+    "hero.badge": "Open-Source MIT • Tudo-em-Um (Zero Dependências)",
     "hero.title": "Do LaTeX ao Word nativo — sem quebrar equações, referências nem layout.",
     "hero.subtitle":
       'O <strong>DocTeX</strong> é um compilador gratuito e multiplataforma que usa o próprio <code>LuaLaTeX</code> como fonte de verdade para gerar documentos <code>.docx</code> editáveis com fidelidade visual 1:1 ao PDF.',
@@ -95,22 +95,22 @@ const STRINGS = {
     "dl.eyebrow": "Download Oficial",
     "dl.title": "Baixe o DocTeX gratuitamente",
     "dl.recommended": "Recomendado",
-    "dl.macosDesc": "Apple Silicon (M1–M4) e Intel • macOS 11+ • 8,7 MB",
+    "dl.macosDesc": "Apple Silicon (M1–M4) e Intel • macOS 11+ • Tudo-em-Um (Pandoc + TinyTeX + CMU)",
     "dl.macosCli": "Binário universal + templates ABNT/IEEE + TinyTeX • 3,5 MB",
     "dl.macosHint":
-      "<strong>Primeira abertura (prévia sem certificado pago):</strong> clique com o botão direito em <code>DocTeX.app</code> → <strong>Abrir</strong> (ou permita em <em>Ajustes do Sistema → Privacidade e Segurança</em>).",
-    "dl.winExe": "Instalador leve para usuário atual (sem exigir admin) • 3,0 MB",
+      "<strong>Primeira abertura (sem certificado pago):</strong> clique com o botão direito em <code>DocTeX.app</code> → <strong>Abrir</strong> (ou permita em <em>Ajustes do Sistema → Privacidade e Segurança</em>).",
+    "dl.winExe": "Instalador Tudo-em-Um (sem exigir admin • Pandoc + TinyTeX + CMU embutidos)",
     "dl.winOther": "Pacote corporativo Windows Installer (.msi) ou binário <code>doctex.exe</code>",
     "dl.winHint":
-      "<strong>SmartScreen (prévia):</strong> na primeira execução, clique em <strong>Mais informações</strong> → <strong>Executar assim mesmo</strong>.",
-    "dl.linuxDeb": "Ubuntu 24.04 / Debian x86_64 • 6,0 MB",
-    "dl.linuxOther": "AppImage universal para qualquer distro Linux ou CLI <code>doctex</code>",
+      "<strong>SmartScreen (sem certificado pago):</strong> na primeira execução, clique em <strong>Mais informações</strong> → <strong>Executar assim mesmo</strong>.",
+    "dl.linuxDeb": "Ubuntu 24.04 / Debian x86_64 • Tudo-em-Um (Pandoc + TinyTeX + CMU)",
+    "dl.linuxOther": "AppImage Tudo-em-Um para qualquer distro Linux ou CLI <code>doctex</code>",
     "dl.cliIntro":
       "Use a CLI <code>doctex</code> no terminal ou em pipelines de CI/CD para compilar e validar documentos automaticamente:",
     "dl.copy": "Copiar comandos",
     "dl.copied": "Copiado!",
     "dl.prereq":
-      '<strong>Pré-requisitos (v0.1.0):</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> e um motor TeX (o app instala <strong>TinyTeX</strong> e fontes <strong>CMU</strong> na aba <em>Ambiente</em>). <strong>Novidade na v0.1.1 (pronta na <code>main</code>):</strong> instalador <strong>Tudo-em-Um</strong> 100% offline já embutindo Pandoc, TinyTeX e fontes CMU — zero dependências externas!',
+      '<strong>Instalador Tudo-em-Um (Zero dependências):</strong> o App Desktop já embute <strong>Pandoc 3.15</strong>, <strong>TinyTeX</strong> (com <code>LuaLaTeX</code>, <code>TikZ</code>, <code>tcolorbox</code>, <code>biber</code>) e as <strong>13 fontes CMU</strong> — extração offline automática na 1ª abertura! <em>(Para usar apenas a CLI avulsa, instale Pandoc + TeX.)</em>',
     "guide.eyebrow": "Guia Prático • 2 minutos",
     "guide.title": "Passo a passo: como testar o DocTeX",
     "guide.subtitle":
@@ -124,13 +124,13 @@ const STRINGS = {
     "guide.kit3": "Tabela <code>booktabs</code> com sombreamento <code>xcolor</code>",
     "guide.kit4": "Caixa de destaque <code>tcolorbox</code> (módulo M13)",
     "guide.dlSample": "Baixar exemplo-doctex.tex ↓",
-    "guide.dlApp": "Baixar App Desktop (v0.1.0)",
+    "guide.dlApp": "Baixar App Desktop (v0.1.1 Tudo-em-Um)",
     "guide.zoom": "Clique para ampliar",
-    "guide.s1.title": "Instale o App e confira a aba Ambiente",
+    "guide.s1.title": "Instale o App e aguarde a preparação automática (offline)",
     "guide.s1.desc":
-      "Baixe o instalador para o seu sistema acima e abra o <strong>DocTeX</strong>. Na aba <strong>Ambiente</strong>, clique em <em>Verificar ambiente</em>: o app checa automaticamente <code>LuaLaTeX</code>, <code>BibTeX</code>, <code>Pandoc</code>, <code>dvisvgm</code> e as 13 fontes <strong>CMU</strong>.",
+      "Baixe o instalador <strong>Tudo-em-Um</strong> para o seu sistema acima e abra o <strong>DocTeX</strong>. Na 1ª execução, o próprio app extrai o <strong>TinyTeX</strong> embutido e instala as <strong>13 fontes CMU</strong> automaticamente (100% offline, ~10 segundos), já com <strong>Pandoc 3.15</strong> integrado.",
     "guide.s1.tip":
-      "<strong>Sem LaTeX instalado?</strong> Clique em <em>Instalar TinyTeX-1</em> e <em>Instalar fontes CMU</em> direto na tela — leva menos de 1 minuto. No macOS (prévia sem certificado pago), abra na 1ª vez com clique direito → <em>Abrir</em>.",
+      "<strong>Já tem TeX Live, MacTeX ou MiKTeX?</strong> O DocTeX detecta e preserva sua instalação existente sem sobrescrever nada. No macOS (sem certificado pago), abra na 1ª vez com clique direito → <em>Abrir</em>.",
     "guide.s2.title": "Arraste o exemplo-doctex.tex e escolha o perfil",
     "guide.s2.desc":
       "Volte à aba <strong>Compilar</strong> e arraste o arquivo <code>exemplo-doctex.tex</code> (ou qualquer artigo/relatório seu) para a área pontilhada. Escolha o modo <strong>Fiel ao PDF 1:1</strong> (ou <em>ABNT</em> / <em>IEEE</em> / <em>Corporativo</em>) e clique em <strong>Compilar para DOCX</strong>.",
@@ -162,12 +162,12 @@ const STRINGS = {
     "rm.m1.i2": "Campos dinâmicos SEQ, REF, TOC e TikZ/PGFPlots SVG",
     "rm.m1.i3": "Perfis Fiel 1:1, ABNT, IEEE, Corporativo e M13 Callouts",
     "rm.m1.i4": "App Desktop Tauri v2, CLI <code>doctex</code> e validação OPC Tier 0",
-    "rm.m2.status": "Em finalização",
+    "rm.m2.status": "Entregue",
     "rm.m2.title": "Tudo-em-Um & Polimento",
-    "rm.m2.i1": "<strong>Concluído (#59):</strong> Instalador Tudo-em-Um (Pandoc 3.15 + TinyTeX + 13 fontes CMU offline)",
-    "rm.m2.i2": "<strong>Concluído (#34):</strong> Botão “Relatar problema” e novos ícones oficiais no App Desktop",
-    "rm.m2.i3": "Pronta para publicação da release <code>v0.1.1</code> e ajustes dos primeiros feedbacks",
-    "rm.m3.status": "Planejada",
+    "rm.m2.i1": "Instalador Tudo-em-Um (Pandoc 3.15 + TinyTeX + 13 fontes CMU offline) (#59)",
+    "rm.m2.i2": "Botão “Relatar problema” e novos ícones oficiais no App Desktop (#34)",
+    "rm.m2.i3": "Guia passo a passo com vídeo, capturas reais e <code>exemplo-doctex.tex</code>",
+    "rm.m3.status": "Próxima",
     "rm.m3.title": "Módulos Acadêmicos & ABNT",
     "rm.m3.i1": "<code>biblatex</code> / <code>biber</code> e citações <code>abntex2cite</code> (M22)",
     "rm.m3.i2": "Subfiguras (<code>subcaption</code>), <code>abntex2</code> pré/pós-textual e Quadros",
@@ -227,7 +227,7 @@ const STRINGS = {
     "nav.guide": "How to test",
     "nav.roadmap": "Roadmap",
     "nav.community": "Community",
-    "hero.badge": "Open-Source MIT • Rust + Tauri v2",
+    "hero.badge": "Open-Source MIT • All-in-One (Zero Dependencies)",
     "hero.title": "From LaTeX to native Word — without breaking equations, references, or layout.",
     "hero.subtitle":
       "<strong>DocTeX</strong> is a free, cross-platform compiler powered by real <code>LuaLaTeX</code> ground truth to emit editable <code>.docx</code> documents with 1:1 visual fidelity to the PDF.",
@@ -312,22 +312,22 @@ const STRINGS = {
     "dl.eyebrow": "Official Download",
     "dl.title": "Download DocTeX for free",
     "dl.recommended": "Recommended",
-    "dl.macosDesc": "Apple Silicon (M1–M4) & Intel • macOS 11+ • 8.7 MB",
+    "dl.macosDesc": "Apple Silicon (M1–M4) & Intel • macOS 11+ • All-in-One (Pandoc + TinyTeX + CMU)",
     "dl.macosCli": "Universal binary + ABNT/IEEE templates + TinyTeX script • 3.5 MB",
     "dl.macosHint":
-      "<strong>First launch (unsigned preview):</strong> right-click <code>DocTeX.app</code> → <strong>Open</strong> (or allow under <em>System Settings → Privacy & Security</em>).",
-    "dl.winExe": "Lightweight per-user installer (no admin required) • 3.0 MB",
+      "<strong>First launch (unsigned):</strong> right-click <code>DocTeX.app</code> → <strong>Open</strong> (or allow under <em>System Settings → Privacy & Security</em>).",
+    "dl.winExe": "All-in-One per-user installer (no admin • Pandoc + TinyTeX + CMU bundled)",
     "dl.winOther": "Windows Installer (.msi) or standalone <code>doctex.exe</code> CLI",
     "dl.winHint":
-      "<strong>SmartScreen (preview):</strong> on first launch, click <strong>More info</strong> → <strong>Run anyway</strong>.",
-    "dl.linuxDeb": "Ubuntu 24.04 / Debian x86_64 • 6.0 MB",
-    "dl.linuxOther": "Portable AppImage for any Linux distro or <code>doctex</code> CLI",
+      "<strong>SmartScreen (unsigned):</strong> on first launch, click <strong>More info</strong> → <strong>Run anyway</strong>.",
+    "dl.linuxDeb": "Ubuntu 24.04 / Debian x86_64 • All-in-One (Pandoc + TinyTeX + CMU)",
+    "dl.linuxOther": "Portable All-in-One AppImage for any Linux distro or <code>doctex</code> CLI",
     "dl.cliIntro":
       "Use the <code>doctex</code> CLI in your terminal or CI/CD pipelines to compile and validate documents automatically:",
     "dl.copy": "Copy commands",
     "dl.copied": "Copied!",
     "dl.prereq":
-      '<strong>Prerequisites (v0.1.0):</strong> <a href="https://pandoc.org/installing.html" target="_blank" rel="noopener noreferrer">Pandoc 3.14+</a> and a TeX engine (the app installs <strong>TinyTeX</strong> and <strong>CMU</strong> fonts under the <em>Environment</em> tab). <strong>Coming in v0.1.1 (ready on <code>main</code>):</strong> 100% offline <strong>All-in-One</strong> installer bundling Pandoc, TinyTeX, and CMU fonts — zero external dependencies!',
+      '<strong>All-in-One Installer (Zero dependencies):</strong> the Desktop App bundles <strong>Pandoc 3.15</strong>, <strong>TinyTeX</strong> (with <code>LuaLaTeX</code>, <code>TikZ</code>, <code>tcolorbox</code>, <code>biber</code>), and all <strong>13 CMU fonts</strong> — automatic offline setup on first launch! <em>(Standalone CLI only requires Pandoc + TeX.)</em>',
     "guide.eyebrow": "Hands-On Guide • 2 minutes",
     "guide.title": "Step-by-step: how to test DocTeX",
     "guide.subtitle":
@@ -341,13 +341,13 @@ const STRINGS = {
     "guide.kit3": "<code>booktabs</code> table with <code>xcolor</code> row shading",
     "guide.kit4": "Styled <code>tcolorbox</code> callout box (module M13)",
     "guide.dlSample": "Download exemplo-doctex.tex ↓",
-    "guide.dlApp": "Download Desktop App (v0.1.0)",
+    "guide.dlApp": "Download Desktop App (v0.1.1 All-in-One)",
     "guide.zoom": "Click to zoom",
-    "guide.s1.title": "Install the App and check the Environment tab",
+    "guide.s1.title": "Install the App and let the offline setup finish",
     "guide.s1.desc":
-      "Download the installer for your OS above and launch <strong>DocTeX</strong>. Under the <strong>Environment</strong> tab, click <em>Check environment</em>: the app automatically detects <code>LuaLaTeX</code>, <code>BibTeX</code>, <code>Pandoc</code>, <code>dvisvgm</code>, and all 13 <strong>CMU</strong> fonts.",
+      "Download the <strong>All-in-One</strong> installer for your OS above and launch <strong>DocTeX</strong>. On first launch, the app automatically extracts the bundled <strong>TinyTeX</strong> and installs all <strong>13 CMU fonts</strong> (100% offline, ~10 seconds), with <strong>Pandoc 3.15</strong> already built in.",
     "guide.s1.tip":
-      "<strong>No TeX installed yet?</strong> Click <em>Install TinyTeX-1</em> and <em>Install CMU fonts</em> right inside the app — takes under 1 minute. On macOS (unsigned preview), right-click → <em>Open</em> on first launch.",
+      "<strong>Already have TeX Live, MacTeX, or MiKTeX?</strong> DocTeX detects and preserves your existing installation untouched. On macOS (unsigned), right-click → <em>Open</em> on first launch.",
     "guide.s2.title": "Drag exemplo-doctex.tex and pick a style profile",
     "guide.s2.desc":
       "Switch to the <strong>Compile</strong> tab and drag <code>exemplo-doctex.tex</code> (or any paper/report of yours) onto the dropzone. Choose <strong>Faithful 1:1 PDF</strong> (or <em>ABNT</em> / <em>IEEE</em> / <em>Corporate</em>) and click <strong>Compile to DOCX</strong>.",
@@ -379,12 +379,12 @@ const STRINGS = {
     "rm.m1.i2": "Dynamic SEQ, REF, TOC fields and vector TikZ/PGFPlots SVG",
     "rm.m1.i3": "1:1 Faithful, ABNT, IEEE, Corporate profiles and M13 Callouts",
     "rm.m1.i4": "Tauri v2 Desktop App, <code>doctex</code> CLI, and Tier 0 OPC validator",
-    "rm.m2.status": "Wrapping up",
+    "rm.m2.status": "Shipped",
     "rm.m2.title": "All-in-One & Polish",
-    "rm.m2.i1": "<strong>Done (#59):</strong> Offline All-in-One installer (Pandoc 3.15 + TinyTeX + 13 CMU fonts)",
-    "rm.m2.i2": "<strong>Done (#34):</strong> In-app 'Report issue' button and official SVG icons in Desktop",
-    "rm.m2.i3": "Ready for the <code>v0.1.1</code> release cut and early community feedback fixes",
-    "rm.m3.status": "Planned",
+    "rm.m2.i1": "Offline All-in-One installer (Pandoc 3.15 + TinyTeX + 13 CMU fonts) (#59)",
+    "rm.m2.i2": "In-app 'Report issue' button and official SVG icons in Desktop (#34)",
+    "rm.m2.i3": "Interactive step-by-step guide with video, screenshots, and <code>exemplo-doctex.tex</code>",
+    "rm.m3.status": "Next",
     "rm.m3.title": "Academic & ABNT Modules",
     "rm.m3.i1": "<code>biblatex</code> / <code>biber</code> and <code>abntex2cite</code> citations (M22)",
     "rm.m3.i2": "Subfigures (<code>subcaption</code>), <code>abntex2</code> front/back matter & Frames",
@@ -512,13 +512,13 @@ const state = {
   issueFilter: "all",
   issues: FALLBACK_ISSUES,
   assets: {
-    macosDmg: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.0_universal.dmg`,
+    macosDmg: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.1_universal.dmg`,
     macosCli: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/doctex-cli-${FALLBACK_VERSION}-macos-universal.tar.gz`,
-    winExe: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.0_x64-setup.exe`,
-    winMsi: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.0_x64_en-US.msi`,
+    winExe: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.1_x64-setup.exe`,
+    winMsi: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.1_x64_en-US.msi`,
     winCli: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/doctex-cli-${FALLBACK_VERSION}-windows-x86_64.zip`,
-    linuxDeb: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.0_amd64.deb`,
-    linuxAppImage: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.0_amd64.AppImage`,
+    linuxDeb: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.1_amd64.deb`,
+    linuxAppImage: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/DocTeX_0.1.1_amd64.AppImage`,
     linuxCli: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/doctex-cli-${FALLBACK_VERSION}-linux-x86_64.tar.gz`,
     checksums: `https://github.com/${REPO}/releases/download/${FALLBACK_VERSION}/SHA256SUMS.txt`,
   },
