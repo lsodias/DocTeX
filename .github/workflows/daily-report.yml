@@ -2,8 +2,9 @@ name: DocTeX Relatório Diário (23h BRT)
 
 on:
   schedule:
-    # 23:00 horário de Brasília (UTC-3) = 02:00 UTC do dia seguinte
-    - cron: "0 2 * * *"
+    # 23:17 horário de Brasília (UTC-3) = 02:17 UTC do dia seguinte
+    # Minuto fora da hora cheia evita atrasos na fila de schedules do GitHub Actions
+    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
