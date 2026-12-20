@@ -293,6 +293,7 @@ fn build_full_sample_document() -> Document {
             frame_color: Some("1F4E79".to_string()),
             bg_color: Some("EBF3FA".to_string()),
             label: Some("box:resumo".to_string()),
+            compact: false,
             body: vec![Block::Paragraph {
                 style: None,
                 content: vec![Inline::plain("Conteúdo destacado na caixa.")],

@@ -58,6 +58,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         suppress_next_parindent: true,
         last_block_was_float: false,
         last_block_was_page_break: false,
+        last_block_was_callout: false,
         has_emitted_content_before: false,
         abstract_label: layout
             .and_then(|l| l.abstract_name.clone())
@@ -105,6 +106,7 @@ pub fn build_document_xml(doc: &Document, template: &ResolvedTemplate) -> Docume
         math_font: template.math_font.clone(),
         next_doc_pr_id: 1,
         next_footnote_id: 1,
+        heading_counters: [0; 6],
         hyperlinks: Vec::new(),
         media_assets: Vec::new(),
         footnotes: Vec::new(),
@@ -355,6 +357,7 @@ pub(crate) struct EmitState<'a> {
     pub(crate) suppress_next_parindent: bool,
     pub(crate) last_block_was_float: bool,
     pub(crate) last_block_was_page_break: bool,
+    pub(crate) last_block_was_callout: bool,
     pub(crate) has_emitted_content_before: bool,
     pub(crate) abstract_label: String,
     pub(crate) figure_label: String,
@@ -372,6 +375,7 @@ pub(crate) struct EmitState<'a> {
     pub(crate) math_font: String,
     next_doc_pr_id: u32,
     next_footnote_id: u32,
+    heading_counters: [u32; 6],
     hyperlinks: Vec<(String, String)>,
     media_assets: Vec<MediaAsset>,
     footnotes: Vec<(u32, String)>,
@@ -439,6 +443,41 @@ impl EmitState<'_> {
             .map(|e| e.bookmark_id.clone())
             .unwrap_or_else(|| make_bookmark_id(label))
     }
+
+    /// Resolve o número hierárquico de um título numerado (`\section`, `\subsection`, `\chapter`),
+    /// priorizando o ground truth do `.aux` quando há `\label` e mantendo contadores sequenciais
+    /// fiéis quando o título não possui `\label`.
+    pub(crate) fn resolve_heading_number(&mut self, level: u8, aux_number: Option<&str>) -> String {
+        let idx = (level.clamp(1, 6) - 1) as usize;
+        if let Some(raw) = aux_number
+            && !raw.trim().is_empty()
+        {
+            let trimmed = raw.trim();
+            let parsed: Vec<u32> = trimmed
+                .split('.')
+                .filter_map(|p| p.parse::<u32>().ok())
+                .collect();
+            if !parsed.is_empty() && parsed.len() <= 6 {
+                for (i, val) in parsed.iter().enumerate() {
+                    self.heading_counters[i] = *val;
+                }
+                for slot in &mut self.heading_counters[parsed.len()..] {
+                    *slot = 0;
+                }
+            }
+            return trimmed.to_string();
+        }
+
+        self.heading_counters[idx] += 1;
+        for slot in &mut self.heading_counters[(idx + 1)..] {
+            *slot = 0;
+        }
+        self.heading_counters[..=idx]
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(".")
+    }
 }
 
 pub(crate) fn emit_block(
@@ -447,6 +486,9 @@ pub(crate) fn emit_block(
     align_override: Option<TextAlign>,
     out: &mut String,
 ) {
+    if !matches!(block, Block::Callout { .. }) {
+        state.last_block_was_callout = false;
+    }
     match block {
         Block::Heading {
             level,
@@ -457,11 +499,19 @@ pub(crate) fn emit_block(
         } => {
             let style = format!("Heading{}", (*level).clamp(1, 6));
             let is_chapter = state.is_report_class && *level == 1;
-            let has_number = *numbered
-                && label
-                    .as_deref()
-                    .and_then(|l| state.doc.labels.get(l))
-                    .is_some();
+            let aux_entry = label
+                .as_deref()
+                .and_then(|l| state.doc.labels.get(l))
+                .cloned();
+            let resolved_number = if *numbered {
+                Some(state.resolve_heading_number(
+                    *level,
+                    aux_entry.as_ref().map(|e| e.resolved_number.as_str()),
+                ))
+            } else {
+                None
+            };
+            let has_number = resolved_number.is_some();
 
             // No `report.cls` (modo fiel 1:1), `\chapter{Título}` renderiza em dois parágrafos:
             //   1) `Chapter N` em `\huge\bfseries` (20.74pt) + 20pt de espaço inferior (com o bookmark no número)
@@ -471,10 +521,7 @@ pub(crate) fn emit_block(
                 state.last_block_was_page_break = false;
                 state.has_emitted_content_before = true;
 
-                if *numbered
-                    && let Some(lbl) = label
-                    && let Some(entry) = state.doc.labels.get(lbl)
-                {
+                if let Some(num_text) = resolved_number.as_deref() {
                     // Em `size12.clo` (`12pt`), `\huge` e `\Huge` são ambos 24.88pt (2.074x);
                     // em `10pt`/`11pt`, `\huge` é 20.74pt (~1.728x) e `\Huge` é 24.88pt.
                     let chap_label_hp = if state.body_font_size_hp >= 23 {
@@ -483,8 +530,6 @@ pub(crate) fn emit_block(
                         ((f64::from(state.body_font_size_hp) * 1.728).round() as u32).max(34)
                     };
                     let chap_prefix = format!("{} ", state.chapter_label);
-                    let bm_num = state.alloc_bookmark_num();
-                    let bm_name = xml_escape(&entry.bookmark_id);
                     out.push_str(
                         r#"<w:p><w:pPr><w:pStyle w:val="Normal"/><w:keepNext/><w:jc w:val="left"/><w:ind w:left="0" w:firstLine="0"/><w:spacing w:before="0" w:after="400" w:line="600" w:lineRule="atLeast"/></w:pPr>"#,
                     );
@@ -492,14 +537,23 @@ pub(crate) fn emit_block(
                         r#"<w:r><w:rPr><w:b/><w:sz w:val="{chap_label_hp}"/><w:szCs w:val="{chap_label_hp}"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r>"#,
                         xml_escape(&chap_prefix)
                     ));
-                    out.push_str(&format!(
-                        r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
-                    ));
-                    out.push_str(&format!(
-                        r#"<w:r><w:rPr><w:b/><w:sz w:val="{chap_label_hp}"/><w:szCs w:val="{chap_label_hp}"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r>"#,
-                        xml_escape(&entry.resolved_number)
-                    ));
-                    out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/></w:p>"#));
+                    if let Some(entry) = aux_entry.as_ref() {
+                        let bm_num = state.alloc_bookmark_num();
+                        let bm_name = xml_escape(&entry.bookmark_id);
+                        out.push_str(&format!(
+                            r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
+                        ));
+                        out.push_str(&format!(
+                            r#"<w:r><w:rPr><w:b/><w:sz w:val="{chap_label_hp}"/><w:szCs w:val="{chap_label_hp}"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r>"#,
+                            xml_escape(num_text)
+                        ));
+                        out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/></w:p>"#));
+                    } else {
+                        out.push_str(&format!(
+                            r#"<w:r><w:rPr><w:b/><w:sz w:val="{chap_label_hp}"/><w:szCs w:val="{chap_label_hp}"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+                            xml_escape(num_text)
+                        ));
+                    }
                     out.push('\n');
                 } else if let Some(lbl) = label {
                     let bm_num = state.alloc_bookmark_num();
@@ -510,7 +564,7 @@ pub(crate) fn emit_block(
                 }
 
                 out.push_str(
-                    r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:ind w:left="0" w:hanging="0"/></w:pPr>"#,
+                    r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:ind w:left="0" w:firstLine="0" w:hanging="0"/></w:pPr>"#,
                 );
                 emit_inlines(state, content, out);
                 out.push_str("</w:p>\n");
@@ -524,7 +578,7 @@ pub(crate) fn emit_block(
                 out.push_str("<w:pageBreakBefore/>");
             }
             if state.latex_faithful && (!has_number || is_chapter) {
-                out.push_str(r#"<w:ind w:left="0" w:hanging="0"/>"#);
+                out.push_str(r#"<w:ind w:left="0" w:firstLine="0" w:hanging="0"/>"#);
             }
             if state.latex_faithful && state.last_block_was_float && !is_chapter {
                 // Em Word, `after` da figura e `before` da seção colapsam (`max`);
@@ -540,22 +594,31 @@ pub(crate) fn emit_block(
             state.last_block_was_page_break = false;
             state.has_emitted_content_before = true;
 
-            // Se a seção/capítulo tem número no .aux, envolve o número com bookmark para REF funcionar
-            if *numbered
-                && let Some(lbl) = label
-                && let Some(entry) = state.doc.labels.get(lbl)
-            {
+            // Emite o número da seção/capítulo (com bookmark para REF quando houver `\label`)
+            if let Some(num_text) = resolved_number.as_deref() {
                 if is_chapter {
                     let chap_prefix = format!("{} ", state.chapter_label);
                     emit_text_run(&chap_prefix, &[], out);
                 }
-                let bm_num = state.alloc_bookmark_num();
-                let bm_name = xml_escape(&entry.bookmark_id);
-                out.push_str(&format!(
-                    r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
-                ));
-                emit_text_run(&entry.resolved_number, &[], out);
-                out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/>"#));
+                if let Some(entry) = aux_entry.as_ref() {
+                    let bm_num = state.alloc_bookmark_num();
+                    let bm_name = xml_escape(&entry.bookmark_id);
+                    out.push_str(&format!(
+                        r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
+                    ));
+                    emit_text_run(num_text, &[], out);
+                    out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/>"#));
+                } else if let Some(lbl) = label {
+                    let bm_num = state.alloc_bookmark_num();
+                    let bm_name = xml_escape(&state.bookmark_name_for_label(lbl));
+                    out.push_str(&format!(
+                        r#"<w:bookmarkStart w:id="{bm_num}" w:name="{bm_name}"/>"#
+                    ));
+                    emit_text_run(num_text, &[], out);
+                    out.push_str(&format!(r#"<w:bookmarkEnd w:id="{bm_num}"/>"#));
+                } else {
+                    emit_text_run(num_text, &[], out);
+                }
                 if is_chapter {
                     emit_text_run(" — ", &[], out);
                 } else if state.latex_faithful {
@@ -754,6 +817,7 @@ pub(crate) fn emit_block(
             frame_color,
             bg_color,
             label,
+            compact,
             body,
             ..
         } => {
@@ -763,6 +827,7 @@ pub(crate) fn emit_block(
                 frame_color.as_deref(),
                 bg_color.as_deref(),
                 label.as_deref(),
+                *compact,
                 body,
                 out,
             );

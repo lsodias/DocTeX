@@ -316,6 +316,7 @@
             "frame_color": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" },
             "bg_color": { "type": "string", "pattern": "^[0-9A-Fa-f]{6}$" },
             "label": { "type": "string" },
+            "compact": { "type": "boolean" },
             "body": { "type": "array", "items": { "$ref": "#/$defs/block" } },
             "span": { "$ref": "#/$defs/source_span" }
           }
