@@ -1,0 +1,48 @@
+DocTeX — Third-Party Software Licenses & Source Notices
+=======================================================
+
+DocTeX itself (Rust core crates, CLI, and Tauri v2 Desktop UI) is licensed
+under the MIT License (see LICENSE in this repository).
+
+The All-in-One Desktop installers of DocTeX bundle the following independent,
+unmodified third-party executables and fonts, invoked strictly as separate
+subprocesses or installed as user fonts. Their respective licenses apply to
+each bundled component:
+
+-------------------------------------------------------------------------------
+1. Pandoc (v3.15)
+-------------------------------------------------------------------------------
+- Role: Separate CLI executable (`pandoc` / `pandoc.exe`) invoked by DocTeX
+  to parse LaTeX into JSON AST.
+- License: GNU General Public License, version 2 or later (GPL-2.0-or-later).
+- Official upstream repository & corresponding source code:
+  https://github.com/jgm/pandoc
+  https://github.com/jgm/pandoc/releases/tag/3.15
+- Full GPLv2 license text:
+  https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+-------------------------------------------------------------------------------
+2. TinyTeX / TeX Live (v2026.12.04)
+-------------------------------------------------------------------------------
+- Role: Self-contained TeX distribution (`LuaLaTeX`, `BibTeX`, `biber`,
+  `dvisvgm`, `tlmgr`, and LaTeX macro packages) extracted into the user's
+  profile directory on first launch.
+- License: TinyTeX scripts are licensed under the MIT License; bundled TeX Live
+  binaries and LaTeX packages are governed by their respective free-software
+  licenses (primarily GPLv2+, LPPL 1.3c, and TeX Live License).
+- Official upstream repositories & corresponding source code:
+  https://github.com/rstudio/tinytex
+  https://github.com/rstudio/tinytex-releases/releases/tag/v2026.12.04
+  https://tug.org/texlive/copying.html
+
+-------------------------------------------------------------------------------
+3. Computer Modern Unicode (CMU) & Latin Modern Math OpenType Fonts
+-------------------------------------------------------------------------------
+- Role: OpenType font files (`cmun*.otf`, `latinmodern-math.otf`) installed
+  into the user's personal font directory for 1:1 typographic fidelity in Word.
+- Computer Modern Unicode (cm-unicode 0.7.0):
+  - License: SIL Open Font License 1.1 / GPLv2 with Font Exception.
+  - Source: https://ctan.org/pkg/cm-unicode
+- Latin Modern Math (lm-math):
+  - License: GUST Font License (LPPL-based).
+  - Source: https://ctan.org/pkg/lm-math

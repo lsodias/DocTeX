@@ -10,6 +10,9 @@ const state = {
   diagFilter: "all",
   selectedSourceFile: null,
   currentMode: "faithful",
+  bootstrapAttempted: false,
+  bootstrapping: false,
+  lastEnv: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -237,43 +240,123 @@ async function loadSnippet(diag) {
   }
 }
 
-async function refreshEnvironment() {
-  if (!invoke) return;
+async function runOfflineBootstrap(autoTriggered = false) {
+  if (!invoke || state.bootstrapping) return;
+  state.bootstrapping = true;
+  state.bootstrapAttempted = true;
+
+  const banner = $("bootstrap-banner");
+  const title = $("bootstrap-title");
+  const msg = $("bootstrap-msg");
+  const retryBtn = $("btn-bootstrap-retry");
+  const dismissBtn = $("btn-bootstrap-dismiss");
+
+  banner.className = "bootstrap-banner";
+  banner.classList.remove("hidden");
+  retryBtn.classList.add("hidden");
+  dismissBtn.classList.add("hidden");
+  title.textContent = autoTriggered
+    ? "Primeira execução: preparando ambiente integrado (100% offline)..."
+    : "Preparando ambiente integrado do DocTeX (100% offline)...";
+  msg.textContent =
+    "Extraindo motor LaTeX (TinyTeX) e instalando fontes CMU embutidas. Isso leva apenas alguns segundos.";
+
   try {
-    const env = await invoke("get_environment_status");
-    const pill = $("env-pill");
-    pill.className = `env-pill ${env.ready ? "ready" : "warn"}`;
-    $("env-pill-text").textContent = env.ready
-      ? `Ambiente pronto (${env.distribution || "TeX"})`
-      : "Configurar ambiente";
+    const res = await invoke("prepare_bundled_environment");
+    applyEnvironmentStatus(res.environment);
+    if (res.ok) {
+      banner.className = "bootstrap-banner ok";
+      title.textContent = "Ambiente integrado pronto para uso!";
+      msg.textContent = res.messages.join(" • ");
+      dismissBtn.classList.remove("hidden");
+    } else {
+      banner.className = "bootstrap-banner err";
+      title.textContent = "A preparação automática encontrou um aviso";
+      msg.textContent = res.messages.join(" • ");
+      retryBtn.classList.remove("hidden");
+      dismissBtn.classList.remove("hidden");
+    }
+  } catch (err) {
+    banner.className = "bootstrap-banner err";
+    title.textContent = "Erro ao preparar ambiente integrado";
+    msg.textContent = String(err);
+    retryBtn.classList.remove("hidden");
+    dismissBtn.classList.remove("hidden");
+  } finally {
+    state.bootstrapping = false;
+  }
+}
 
-    $("env-summary").textContent = `Sistema: ${env.os} • Distribuição TeX ativa: ${
-      env.distribution || "não encontrada"
-    }`;
+function applyEnvironmentStatus(env) {
+  state.lastEnv = env;
+  const pill = $("env-pill");
+  pill.className = `env-pill ${env.ready ? "ready" : "warn"}`;
+  $("env-pill-text").textContent = env.ready
+    ? `Ambiente pronto (${env.distribution || "TeX"})`
+    : "Configurar ambiente";
 
-    $("env-tools-body").innerHTML = env.tools
-      .map(
-        (tool) => `
+  const bundledTags = [];
+  if (env.bundled_pandoc) bundledTags.push("Pandoc embutido");
+  if (env.bundled_tinytex) bundledTags.push("TinyTeX offline");
+  if (env.bundled_fonts) bundledTags.push("Fontes CMU embutidas");
+  const bundleSuffix = bundledTags.length ? ` • Pacote: ${bundledTags.join(", ")}` : "";
+
+  $("env-summary").textContent = `Sistema: ${env.os} • Distribuição TeX ativa: ${
+    env.distribution || "não encontrada"
+  }${bundleSuffix}`;
+
+  $("env-tools-body").innerHTML = env.tools
+    .map((tool) => {
+      const isBundledPandoc = tool.name === "pandoc" && env.bundled_pandoc && tool.found;
+      const statusLabel = isBundledPandoc
+        ? "OK (embutido)"
+        : tool.found
+          ? "OK"
+          : tool.required
+            ? "Ausente"
+            : "Indisponível";
+      return `
           <tr>
             <td><code>${escapeHtml(tool.name)}</code></td>
             <td>${tool.required ? "Obrigatória" : "Opcional"}</td>
             <td>
               <span class="badge ${tool.found ? "ok" : tool.required ? "err" : "neutral"}">
-                ${tool.found ? "OK" : tool.required ? "Ausente" : "Indisponível"}
+                ${statusLabel}
               </span>
             </td>
             <td class="mono-path">${escapeHtml(tool.path || "—")}</td>
           </tr>
-        `
-      )
-      .join("");
+        `;
+    })
+    .join("");
 
-    const cmu = env.cmu_fonts;
-    $("cmu-status").textContent = cmu.ready
-      ? `Prontas: ${cmu.installed_count}/${cmu.total_count} fontes instaladas em ${cmu.fonts_dir}`
-      : `Instaladas: ${cmu.installed_count}/${cmu.total_count} (${cmu.missing_files.length} pendentes) • Pasta: ${
-          cmu.fonts_dir || "não detectada"
-        }`;
+  const cmu = env.cmu_fonts;
+  $("cmu-status").textContent = cmu.ready
+    ? `Prontas: ${cmu.installed_count}/${cmu.total_count} fontes instaladas em ${cmu.fonts_dir}`
+    : `Instaladas: ${cmu.installed_count}/${cmu.total_count} (${cmu.missing_files.length} pendentes) • Pasta: ${
+        cmu.fonts_dir || "não detectada"
+      }`;
+
+  const offlineBtn = $("btn-bootstrap-offline");
+  if (offlineBtn) {
+    offlineBtn.classList.toggle("hidden", !env.needs_offline_bootstrap);
+  }
+  const tinyBtn = $("btn-tinytex-install");
+  if (tinyBtn) {
+    tinyBtn.textContent = env.bundled_tinytex
+      ? "Instalar TinyTeX (offline embutido)"
+      : "Instalar TinyTeX";
+  }
+}
+
+async function refreshEnvironment() {
+  if (!invoke) return;
+  try {
+    const env = await invoke("get_environment_status");
+    applyEnvironmentStatus(env);
+    if (env.needs_offline_bootstrap && !state.bootstrapAttempted) {
+      await runOfflineBootstrap(true);
+    }
   } catch (err) {
     $("env-pill-text").textContent = "Erro ao verificar";
     $("env-summary").textContent = `Erro ao consultar ambiente: ${err}`;
@@ -384,6 +467,11 @@ function bindEvents() {
   });
 
   $("btn-refresh-env").addEventListener("click", refreshEnvironment);
+  $("btn-bootstrap-offline")?.addEventListener("click", () => runOfflineBootstrap(false));
+  $("btn-bootstrap-retry")?.addEventListener("click", () => runOfflineBootstrap(false));
+  $("btn-bootstrap-dismiss")?.addEventListener("click", () => {
+    $("bootstrap-banner")?.classList.add("hidden");
+  });
 
   $("btn-install-cmu").addEventListener("click", async () => {
     if (!invoke) return;
@@ -426,14 +514,18 @@ function bindEvents() {
 
   $("btn-tinytex-install").addEventListener("click", async () => {
     if (!invoke) return;
-    const confirmed = window.confirm(
-      "Deseja baixar e instalar o TinyTeX-1 no seu diretório pessoal (sem sudo, com verificação SHA-256)?"
-    );
+    const isOffline = Boolean(state.lastEnv?.bundled_tinytex);
+    const promptText = isOffline
+      ? "Deseja extrair o TinyTeX embutido (100% offline, sem download e sem sudo) para o seu diretório pessoal?"
+      : "Deseja baixar e instalar o TinyTeX-1 no seu diretório pessoal (sem sudo, com verificação SHA-256)?";
+    const confirmed = window.confirm(promptText);
     if (!confirmed) return;
 
     const out = $("tinytex-output");
     out.classList.remove("hidden");
-    out.textContent = "Baixando e verificando TinyTeX-1 (pode levar alguns minutos)...";
+    out.textContent = isOffline
+      ? "Extraindo TinyTeX embutido (100% offline)..."
+      : "Baixando e verificando TinyTeX-1 (pode levar alguns minutos)...";
     $("btn-tinytex-install").disabled = true;
     try {
       const res = await invoke("install_tinytex");

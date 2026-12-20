@@ -3,8 +3,9 @@
 use crate::service::compiler::{CompileOutcome, CompileRequest, run_compile_pipeline};
 use crate::service::diagnostics::{SourceSnippet, read_source_snippet};
 use crate::service::environment::{
-    EnvironmentStatus, FontInstallDto, TinyTexInstallResult, TinyTexPlan, get_tinytex_plan,
-    inspect_environment, install_cmu_fonts_action, run_tinytex_install,
+    BootstrapResult, EnvironmentStatus, FontInstallDto, TinyTexInstallResult, TinyTexPlan,
+    get_tinytex_plan, inspect_environment, install_cmu_fonts_action,
+    prepare_bundled_environment_action, run_tinytex_install,
 };
 use crate::service::project::{ProjectResolution, resolve_project_input};
 use std::path::PathBuf;
@@ -99,6 +100,13 @@ pub async fn install_tinytex() -> Result<TinyTexInstallResult, String> {
     tauri::async_runtime::spawn_blocking(run_tinytex_install)
         .await
         .map_err(|e| format!("falha ao executar instalador TinyTeX: {e}"))?
+}
+
+#[tauri::command]
+pub async fn prepare_bundled_environment() -> Result<BootstrapResult, String> {
+    tauri::async_runtime::spawn_blocking(prepare_bundled_environment_action)
+        .await
+        .map_err(|e| format!("falha ao preparar ambiente embutido: {e}"))?
 }
 
 #[tauri::command]

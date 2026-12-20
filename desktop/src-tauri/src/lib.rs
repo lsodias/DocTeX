@@ -29,6 +29,7 @@ pub fn run() {
             commands::install_cmu_fonts,
             commands::get_tinytex_plan_cmd,
             commands::install_tinytex,
+            commands::prepare_bundled_environment,
             commands::open_local_path,
         ])
         .run(tauri::generate_context!())

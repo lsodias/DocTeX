@@ -26,10 +26,60 @@ use tex2docx_ir::{
     TextMark,
 };
 
-/// Localiza o binário `pandoc` no PATH ou em caminhos padrão (macOS/Windows/Linux).
+/// Caminhos candidatos onde o binário `pandoc` embutido pelo instalador do DocTeX pode residir
+/// relativamente ao diretório do executável atual (macOS `.app`, Windows NSIS/MSI, Linux `.deb`/AppImage).
+pub fn bundled_pandoc_candidates(exe_dir: &Path, exe_name: &str) -> Vec<PathBuf> {
+    vec![
+        exe_dir.join("bundled").join(exe_name),
+        exe_dir.join("resources").join("bundled").join(exe_name),
+        exe_dir
+            .join("..")
+            .join("Resources")
+            .join("bundled")
+            .join(exe_name),
+        exe_dir
+            .join("..")
+            .join("Resources")
+            .join("resources")
+            .join("bundled")
+            .join(exe_name),
+        exe_dir
+            .join("..")
+            .join("lib")
+            .join("DocTeX")
+            .join("bundled")
+            .join(exe_name),
+        exe_dir
+            .join("..")
+            .join("lib")
+            .join("doctex-desktop")
+            .join("bundled")
+            .join(exe_name),
+    ]
+}
+
+/// Localiza exclusivamente um binário `pandoc` embutido no pacote do DocTeX, se presente.
+pub fn find_bundled_pandoc() -> Option<PathBuf> {
+    let exe_name = if cfg!(windows) {
+        "pandoc.exe"
+    } else {
+        "pandoc"
+    };
+    let exe_path = env::current_exe().ok()?;
+    let exe_dir = exe_path.parent()?;
+    bundled_pandoc_candidates(exe_dir, exe_name)
+        .into_iter()
+        .find(|p| p.is_file())
+}
+
+/// Localiza o binário `pandoc` (override explícito -> embutido no DocTeX -> PATH -> caminhos padrão).
 pub fn find_pandoc(override_path: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = override_path {
         return p.is_file().then(|| p.to_path_buf());
+    }
+
+    if let Some(bundled) = find_bundled_pandoc() {
+        return Some(bundled);
     }
 
     let exe = if cfg!(windows) {
@@ -724,5 +774,51 @@ fn truncate_preview(s: &str, max_chars: usize) -> String {
     } else {
         let prefix: String = clean.chars().take(max_chars).collect();
         format!("{prefix}…")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn bundled_pandoc_candidates_cover_macos_windows_and_linux_layouts() {
+        let root = env::temp_dir().join(format!(
+            "doctex-bundled-pandoc-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let macos_bin_dir = root.join("DocTeX.app").join("Contents").join("MacOS");
+        let macos_res_dir = root
+            .join("DocTeX.app")
+            .join("Contents")
+            .join("Resources")
+            .join("bundled");
+        fs::create_dir_all(&macos_bin_dir).unwrap();
+        fs::create_dir_all(&macos_res_dir).unwrap();
+        let fake_pandoc = macos_res_dir.join("pandoc");
+        fs::write(&fake_pandoc, b"binary").unwrap();
+
+        let found = bundled_pandoc_candidates(&macos_bin_dir, "pandoc")
+            .into_iter()
+            .find(|p| p.is_file());
+        assert_eq!(
+            found.map(|p| p.canonicalize().unwrap()),
+            Some(fake_pandoc.canonicalize().unwrap())
+        );
+
+        let win_dir = root.join("ProgramFiles").join("DocTeX");
+        fs::create_dir_all(win_dir.join("bundled")).unwrap();
+        let fake_win = win_dir.join("bundled").join("pandoc.exe");
+        fs::write(&fake_win, b"mz").unwrap();
+        let found_win = bundled_pandoc_candidates(&win_dir, "pandoc.exe")
+            .into_iter()
+            .find(|p| p.is_file());
+        assert_eq!(found_win, Some(fake_win));
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
