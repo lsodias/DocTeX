@@ -77,9 +77,19 @@ TINYTEX_ASSETS: dict[str, dict[str, str]] = {
     },
 }
 
-FONT_SOURCES = {
-    "cm-unicode": "https://mirrors.ctan.org/fonts/cm-unicode.zip",
-    "lm-math": "https://mirrors.ctan.org/fonts/lm-math.zip",
+FONT_SOURCES: dict[str, list[str]] = {
+    "cm-unicode": [
+        "https://ctan.math.illinois.edu/fonts/cm-unicode.zip",
+        "https://mirrors.mit.edu/CTAN/fonts/cm-unicode.zip",
+        "https://ftp.fau.de/ctan/fonts/cm-unicode.zip",
+        "https://mirrors.ctan.org/fonts/cm-unicode.zip",
+    ],
+    "lm-math": [
+        "https://ctan.math.illinois.edu/fonts/lm-math.zip",
+        "https://mirrors.mit.edu/CTAN/fonts/lm-math.zip",
+        "https://ftp.fau.de/ctan/fonts/lm-math.zip",
+        "https://mirrors.ctan.org/fonts/lm-math.zip",
+    ],
 }
 
 CANONICAL_FONT_SHA256: dict[str, str] = {
@@ -158,6 +168,32 @@ def download_verified(
             f"SHA-256 inválido para {url}: esperado {expected_sha256}, obtido {actual}"
         )
     return dest
+
+
+def download_from_mirrors(
+    urls: list[str],
+    dest: Path,
+    expected_sha256: str | None,
+    *,
+    allowed_hosts: set[str] | None = None,
+    timeout: int = 120,
+) -> Path:
+    errors: list[str] = []
+    for url in urls:
+        try:
+            return download_verified(
+                url,
+                dest,
+                expected_sha256,
+                allowed_hosts=allowed_hosts,
+                timeout=timeout,
+            )
+        except Exception as exc:
+            dest.unlink(missing_ok=True)
+            errors.append(f"{url}: {exc}")
+    raise RuntimeError(
+        "falha ao baixar de todos os espelhos HTTPS configurados:\n  - " + "\n  - ".join(errors)
+    )
 
 
 def extract_pandoc_binary(archive_path: Path, archive_kind: str, binary_name: str, dest: Path) -> Path:
@@ -278,13 +314,13 @@ def stage_runtime(platform: str, out_dir: Path, *, skip_fonts: bool = False) -> 
         final_tinytex = out_dir / tt_spec["target_name"]
         download_verified(tt_spec["url"], final_tinytex, tt_spec["sha256"])
 
-        # 3. Fontes CMU + Latin Modern Math (verificação SHA-256 por arquivo .otf)
+        # 3. Fontes CMU + Latin Modern Math (verificação SHA-256 por arquivo .otf, com fallback de espelhos CTAN)
         staged_fonts: list[str] = []
         if not skip_fonts:
             font_zips = []
-            for key, url in FONT_SOURCES.items():
+            for key, urls in FONT_SOURCES.items():
                 zdest = stage / f"{key}.zip"
-                download_verified(url, zdest, None, allowed_hosts=None, timeout=120)
+                download_from_mirrors(urls, zdest, None, allowed_hosts=None, timeout=120)
                 font_zips.append(zdest)
             staged_fonts = extract_verified_fonts_from_zips(font_zips, out_dir / "fonts")
 
