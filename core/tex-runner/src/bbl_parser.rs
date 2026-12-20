@@ -80,6 +80,7 @@ fn parse_segment(input: &str, marks: &[TextMark], out: &mut Vec<Inline>) {
             out.push(Inline::Text {
                 text: std::mem::take(buf),
                 marks: marks.to_vec(),
+                color: None,
             });
         }
     };
@@ -225,7 +226,7 @@ fn parse_segment(input: &str, marks: &[TextMark], out: &mut Vec<Inline>) {
 fn normalize_inlines_whitespace(inlines: Vec<Inline>) -> Vec<Inline> {
     let mut merged: Vec<Inline> = Vec::new();
     for inl in inlines {
-        if let Inline::Text { text, marks } = inl {
+        if let Inline::Text { text, marks, color } = inl {
             let mut collapsed = String::with_capacity(text.len());
             let mut prev_space = false;
             for ch in text.chars() {
@@ -245,8 +246,10 @@ fn normalize_inlines_whitespace(inlines: Vec<Inline>) -> Vec<Inline> {
             if let Some(Inline::Text {
                 text: prev_text,
                 marks: prev_marks,
+                color: prev_color,
             }) = merged.last_mut()
                 && *prev_marks == marks
+                && *prev_color == color
             {
                 if prev_text.ends_with(' ') && collapsed.starts_with(' ') {
                     prev_text.push_str(&collapsed[1..]);
@@ -258,6 +261,7 @@ fn normalize_inlines_whitespace(inlines: Vec<Inline>) -> Vec<Inline> {
             merged.push(Inline::Text {
                 text: collapsed,
                 marks,
+                color,
             });
         } else {
             merged.push(inl);

@@ -1,0 +1,16 @@
+{
+  "01-artigo": {
+    "sec:modelo": 1, "sec:resultados": 1, "sec:conclusao": 1,
+    "eq:demanda": 1, "eq:fila": 2, "eq:ociosidade": 1,
+    "thm:saldo": 1, "tab:turno": 1, "fig:fila": 1
+  },
+  "02-relatorio": {
+    "ch:ordens": 1, "ch:plano": 1, "sec:fechamento": 1, "tab:servico": 1
+  },
+  "03-vetores": {
+    "sec:bancada": 1, "fig:montagem": 1, "fig:resposta": 1
+  },
+  "04-protocolo": {
+    "sec:coleta": 1, "sec:conferencia": 1, "eq:mediana": 1
+  }
+}

@@ -2,9 +2,9 @@ use serde_json::Value;
 use std::path::PathBuf;
 use tex2docx_ir::{
     Author, BibliographyEntry, Block, Diagnostic, DiagnosticSeverity, Document, FigureAssets,
-    Inline, LabelEntry, LabelKind, LayoutMetadata, Metadata, RefKind, SCHEMA_VERSION_V1,
-    SourceSpan, TableCell, TableRow, TextAlign, TextMark, is_valid_word_bookmark_id,
-    make_bookmark_id, validate_document,
+    GeneratedListKind, HeaderFooterConfig, Inline, LabelEntry, LabelKind, LayoutMetadata, Metadata,
+    RefKind, SCHEMA_VERSION_V1, SourceSpan, TableCell, TableRow, TextAlign, TextMark,
+    is_valid_word_bookmark_id, make_bookmark_id, validate_document,
 };
 
 fn load_ir_schema() -> Value {
@@ -62,6 +62,21 @@ fn build_full_sample_document() -> Document {
             figure_name: Some("Figure".to_string()),
             table_name: Some("Table".to_string()),
             references_name: Some("References".to_string()),
+            chapter_name: Some("Capítulo".to_string()),
+            contents_name: Some("Sumário".to_string()),
+            list_figures_name: Some("Lista de Figuras".to_string()),
+            list_tables_name: Some("Lista de Tabelas".to_string()),
+            header_footer: Some(HeaderFooterConfig {
+                header_left: Some("Relatório Técnico".to_string()),
+                header_center: None,
+                header_right: Some(r"\leftmark".to_string()),
+                footer_left: Some("DocTeX".to_string()),
+                footer_center: None,
+                footer_right: Some(r"Página \thepage".to_string()),
+                header_rule: true,
+                footer_rule: false,
+                suppress_footer: false,
+            }),
         }),
     };
 
@@ -114,6 +129,7 @@ fn build_full_sample_document() -> Document {
                 Inline::Text {
                     text: "Veja a Equação ".to_string(),
                     marks: vec![TextMark::Bold],
+                    color: Some("1F4E79".to_string()),
                 },
                 Inline::CrossRef {
                     target_label: "eq:gauss".to_string(),
@@ -131,6 +147,7 @@ fn build_full_sample_document() -> Document {
                     content: vec![Inline::Text {
                         text: "documentação".to_string(),
                         marks: vec![TextMark::Italic, TextMark::Underline],
+                        color: None,
                     }],
                 },
                 Inline::Footnote {
@@ -176,13 +193,17 @@ fn build_full_sample_document() -> Document {
             label: Some("tab:resumo".to_string()),
             caption: Some(vec![Inline::plain("Tabela com células mescladas")]),
             booktabs: true,
+            long_table: true,
+            full_width: false,
             rows: vec![
                 TableRow {
                     is_header: true,
+                    shading_hex: Some("E9EFF7".to_string()),
                     cells: vec![TableCell {
                         colspan: 2,
                         rowspan: 1,
                         align: TextAlign::Center,
+                        shading_hex: None,
                         blocks: vec![Block::Paragraph {
                             style: None,
                             content: vec![Inline::plain("Cabeçalho Mesclado")],
@@ -192,11 +213,13 @@ fn build_full_sample_document() -> Document {
                 },
                 TableRow {
                     is_header: false,
+                    shading_hex: None,
                     cells: vec![
                         TableCell {
                             colspan: 1,
                             rowspan: 1,
                             align: TextAlign::Left,
+                            shading_hex: Some("FFF2CC".to_string()),
                             blocks: vec![Block::Paragraph {
                                 style: None,
                                 content: vec![Inline::plain("OMML")],
@@ -207,6 +230,7 @@ fn build_full_sample_document() -> Document {
                             colspan: 1,
                             rowspan: 1,
                             align: TextAlign::Right,
+                            shading_hex: None,
                             blocks: vec![Block::Paragraph {
                                 style: None,
                                 content: vec![Inline::plain("OK")],
@@ -249,6 +273,34 @@ fn build_full_sample_document() -> Document {
             label: None,
             span: None,
         },
+        Block::GeneratedList {
+            kind: GeneratedListKind::TableOfContents,
+            title: Some("Sumário".to_string()),
+            span: None,
+        },
+        Block::GeneratedList {
+            kind: GeneratedListKind::ListOfFigures,
+            title: None,
+            span: None,
+        },
+        Block::GeneratedList {
+            kind: GeneratedListKind::ListOfTables,
+            title: None,
+            span: None,
+        },
+        Block::Callout {
+            title: Some(vec![Inline::plain("Resumo Técnico")]),
+            frame_color: Some("1F4E79".to_string()),
+            bg_color: Some("EBF3FA".to_string()),
+            label: Some("box:resumo".to_string()),
+            body: vec![Block::Paragraph {
+                style: None,
+                content: vec![Inline::plain("Conteúdo destacado na caixa.")],
+                span: None,
+            }],
+            span: None,
+        },
+        Block::PageBreak { span: None },
     ];
 
     doc.bibliography = vec![BibliographyEntry {
@@ -338,12 +390,16 @@ fn schema_and_validator_reject_invalid_documents() {
         label: None,
         caption: None,
         booktabs: false,
+        long_table: false,
+        full_width: false,
         rows: vec![TableRow {
             is_header: false,
+            shading_hex: None,
             cells: vec![TableCell {
                 colspan: 0,
                 rowspan: 1,
                 align: TextAlign::Left,
+                shading_hex: None,
                 blocks: vec![],
             }],
         }],
@@ -351,6 +407,20 @@ fn schema_and_validator_reject_invalid_documents() {
     });
     assert!(validate_document(&bad_table).is_err());
     assert!(!validator.is_valid(&serde_json::to_value(&bad_table).unwrap()));
+
+    // 5b. Cor hexadecimal inválida em Inline::Text
+    let mut bad_color = Document::new();
+    bad_color.blocks.push(Block::Paragraph {
+        style: None,
+        content: vec![Inline::Text {
+            text: "Erro".to_string(),
+            marks: vec![],
+            color: Some("#1F4E79".to_string()), // '#' não permitido; apenas 6 dígitos hex
+        }],
+        span: None,
+    });
+    assert!(validate_document(&bad_color).is_err());
+    assert!(!validator.is_valid(&serde_json::to_value(&bad_color).unwrap()));
 
     // 6. Figure com width_fraction fora de 0.05..=1.0 e fallback_png_path vazio
     let mut bad_fig = Document::new();

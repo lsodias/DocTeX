@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Dúvidas de Uso e Instalação (GitHub Discussions — Q&A)
+    url: https://github.com/lsodias/DocTeX/discussions/categories/q-a
+    about: Precisa de ajuda para instalar LuaLaTeX/TinyTeX, Pandoc, fontes CMU ou converter seu documento? Pergunte aqui.
+  - name: Sugestões de Arquitetura, Estratégia e Ideias (GitHub Discussions — Ideas)
+    url: https://github.com/lsodias/DocTeX/discussions/categories/ideas
+    about: Compartilhe propostas sobre o pipeline TeX -> DOCX, frontends plugáveis, OMML, fidelidade 1:1 ou novas funcionalidades.
+  - name: Matriz de Módulos (C1–C4 / M01–M29)
+    url: https://github.com/lsodias/DocTeX/blob/main/docs/ELEMENTS_MATRIX.md
+    about: Consulte quais elementos textuais do LaTeX já existem, estão parciais ou abertos para contribuição.
+  - name: Guia de Contribuição
+    url: https://github.com/lsodias/DocTeX/blob/main/CONTRIBUTING.md
+    about: Veja como configurar o ambiente local e implementar um novo módulo textual ou correção em 5 passos.

@@ -96,3 +96,71 @@ fn find_nearby_line_number(lines: &[&str], from_idx: usize) -> Option<u32> {
     }
     None
 }
+
+/// Somente erros de arquivo do LaTeX. O log é entrada não confiável, mesmo
+/// com shell escape desativado. Nunca transforme TEX002 genérico em comando.
+pub fn missing_package_files(log: &str) -> Vec<String> {
+    let mut files = std::collections::BTreeSet::new();
+    for line in log.lines() {
+        if let Some(file) = line
+            .trim()
+            .strip_prefix("! LaTeX Error: File `")
+            .and_then(|s| s.strip_suffix("' not found."))
+            && package_stem(file).is_some()
+        {
+            files.insert(file.to_owned());
+        }
+    }
+    files.into_iter().collect()
+}
+
+pub(crate) fn valid_package(name: &str) -> bool {
+    name.len() <= 96
+        && name
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+}
+
+pub(crate) fn package_stem(file: &str) -> Option<&str> {
+    let (stem, ext) = file.rsplit_once('.')?;
+    (matches!(ext, "sty" | "cls") && valid_package(stem)).then_some(stem)
+}
+
+#[cfg(test)]
+mod package_tests {
+    use super::*;
+    #[test]
+    fn filters_log_and_deduplicates() {
+        let mut log = String::from(
+            "! LaTeX Error: File `xcolor.sty' not found.\r\n! LaTeX Error: File `exam-2.cls' not found.\n! LaTeX Error: File `xcolor.sty' not found.\nFile `fake.sty' not found.\n",
+        );
+        for bad in [
+            "--help.sty",
+            "-x.sty",
+            "../bad.sty",
+            "a/b.sty",
+            "a\\b.cls",
+            "a b.sty",
+            "a;b.sty",
+            "a|b.sty",
+            "a&b.sty",
+            "a$.sty",
+            "a%.sty",
+            "a..b.cls",
+            "x.tex",
+            "x.png",
+            ".sty",
+            "é.sty",
+            "a\nxyz.sty",
+            "a.sty' not found. extra",
+        ] {
+            log.push_str(&format!("! LaTeX Error: File `{bad}' not found.\n"));
+        }
+        assert_eq!(missing_package_files(&log), ["exam-2.cls", "xcolor.sty"]);
+        assert!(!valid_package(&"a".repeat(97)));
+    }
+}

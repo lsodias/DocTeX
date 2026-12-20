@@ -8,3 +8,6 @@ description = "Tradutor puro em Rust de matemática LaTeX para OMML nativo do Mi
 
 [dependencies]
 tex2docx-ir = { path = "../ir" }
+
+[dev-dependencies]
+roxmltree = "0.20"

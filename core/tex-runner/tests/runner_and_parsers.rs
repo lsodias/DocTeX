@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tex2docx_ir::{DiagnosticSeverity, LabelKind, is_valid_word_bookmark_id};
 use tex2docx_tex_runner::{
-    RunnerConfig, RunnerError, find_lualatex, parse_aux, parse_bbl, parse_tex_log,
-    run_tex_ground_truth,
+    RunnerConfig, RunnerError, find_lualatex, parse_aux, parse_bbl, parse_layout_from_log,
+    parse_tex_log, run_tex_ground_truth,
 };
 
 fn fixture_minimal_path() -> PathBuf {
@@ -320,4 +320,30 @@ fn compiles_academic_fixture_with_bibtex_resolving_bibcites_and_rich_bbl() {
     assert_eq!(result.labels["eq:fourier"].resolved_number, "3");
     assert_eq!(result.labels["fig:triangulo"].resolved_number, "1");
     assert_eq!(result.labels["tab:contadores"].resolved_number, "1");
+}
+
+#[test]
+fn parser_layout_probe_extracts_report_labels() {
+    let sample_log = r#"
+TEX2DOCX_LAYOUT:paper_w=597.50787pt
+TEX2DOCX_LAYOUT:paper_h=845.04684pt
+TEX2DOCX_LAYOUT:text_w=390.0pt
+TEX2DOCX_LAYOUT:text_h=592.0pt
+TEX2DOCX_LAYOUT:margin_l=103.27pt
+TEX2DOCX_LAYOUT:margin_t=129.27pt
+TEX2DOCX_LAYOUT:twocolumn=0
+TEX2DOCX_LAYOUT:chaptername=Capítulo
+TEX2DOCX_LAYOUT:contentsname=Sumário
+TEX2DOCX_LAYOUT:listfigurename=Lista de Figuras
+TEX2DOCX_LAYOUT:listtablename=Lista de Tabelas
+"#;
+
+    let layout = parse_layout_from_log(sample_log).expect("layout deve ser extraído do log");
+    assert_eq!(layout.chapter_name.as_deref(), Some("Capítulo"));
+    assert_eq!(layout.contents_name.as_deref(), Some("Sumário"));
+    assert_eq!(
+        layout.list_figures_name.as_deref(),
+        Some("Lista de Figuras")
+    );
+    assert_eq!(layout.list_tables_name.as_deref(), Some("Lista de Tabelas"));
 }

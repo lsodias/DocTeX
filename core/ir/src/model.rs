@@ -111,6 +111,58 @@ pub struct LayoutMetadata {
     pub table_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub references_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapter_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contents_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_figures_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_tables_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_footer: Option<HeaderFooterConfig>,
+}
+
+/// Configuração de cabeçalho e rodapé extraída de `fancyhdr`/`\pagestyle`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeaderFooterConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_left: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_center: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_right: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer_left: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer_center: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer_right: Option<String>,
+    #[serde(default)]
+    pub header_rule: bool,
+    #[serde(default)]
+    pub footer_rule: bool,
+    #[serde(default)]
+    pub suppress_footer: bool,
+}
+
+impl HeaderFooterConfig {
+    /// Retorna `true` se houver qualquer conteúdo ou linha horizontal configurada para o cabeçalho.
+    pub fn has_header(&self) -> bool {
+        self.header_left.as_deref().is_some_and(|s| !s.is_empty())
+            || self.header_center.as_deref().is_some_and(|s| !s.is_empty())
+            || self.header_right.as_deref().is_some_and(|s| !s.is_empty())
+            || self.header_rule
+    }
+
+    /// Retorna `true` se houver qualquer conteúdo ou linha horizontal configurada para o rodapé.
+    pub fn has_custom_footer(&self) -> bool {
+        self.footer_left.as_deref().is_some_and(|s| !s.is_empty())
+            || self.footer_center.as_deref().is_some_and(|s| !s.is_empty())
+            || self.footer_right.as_deref().is_some_and(|s| !s.is_empty())
+            || self.footer_rule
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -212,6 +264,10 @@ fn default_one() -> u32 {
     1
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
@@ -260,6 +316,10 @@ pub enum Block {
         caption: Option<Vec<Inline>>,
         #[serde(default)]
         booktabs: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        long_table: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        full_width: bool,
         rows: Vec<TableRow>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<SourceSpan>,
@@ -298,6 +358,39 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<SourceSpan>,
     },
+    PageBreak {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<SourceSpan>,
+    },
+    GeneratedList {
+        kind: GeneratedListKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<SourceSpan>,
+    },
+    Callout {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<Vec<Inline>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        frame_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bg_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+        body: Vec<Block>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<SourceSpan>,
+    },
+}
+
+/// Tipo de lista gerada nativamente via campo `TOC` do Microsoft Word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GeneratedListKind {
+    TableOfContents,
+    ListOfFigures,
+    ListOfTables,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -305,6 +398,8 @@ pub enum Block {
 pub struct TableRow {
     #[serde(default)]
     pub is_header: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading_hex: Option<String>,
     pub cells: Vec<TableCell>,
 }
 
@@ -317,6 +412,8 @@ pub struct TableCell {
     pub rowspan: u32,
     #[serde(default)]
     pub align: TextAlign,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading_hex: Option<String>,
     pub blocks: Vec<Block>,
 }
 
@@ -348,6 +445,8 @@ pub enum Inline {
         text: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         marks: Vec<TextMark>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
     },
     MathInline {
         latex: String,
@@ -380,6 +479,7 @@ impl Inline {
         Self::Text {
             text: text.into(),
             marks: Vec::new(),
+            color: None,
         }
     }
 }

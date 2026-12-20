@@ -1,0 +1,58 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[table]{xcolor}
+\usepackage{tcolorbox}
+\definecolor{DocNavy}{HTML}{0F4C81}
+\definecolor{DocIce}{HTML}{EBF4FA}
+\usepackage[colorlinks=true,linkcolor=DocNavy,urlcolor=DocNavy]{hyperref}
+
+\renewcommand{\tablename}{Tabela}
+
+\title{Documento de Teste Oficial --- DocTeX}
+\author{Comunidade DocTeX}
+\date{Guia de Teste -- DocTeX v0.1.1}
+
+\begin{document}
+\maketitle
+
+\section{Introdução}\label{sec:intro}
+Este arquivo foi criado para você testar o \textbf{DocTeX} em menos de um minuto.
+Arraste este arquivo \texttt{.tex} para a janela do aplicativo e clique em
+\textbf{Compilar para DOCX}. Ao abrir o resultado no Microsoft Word, todas as
+equações estarão editáveis em \textbf{OMML} e as referências dinâmicas
+(\ref{sec:intro}, \eqref{eq:energia} e Tabela~\ref{tab:resumo}) podem ser
+atualizadas com \texttt{Ctrl+A} / \texttt{Cmd+A} seguido de \texttt{F9}.
+
+\section{Equações Editáveis em OMML}\label{sec:math}
+A Equação~\eqref{eq:energia} demonstra frações, expoentes, integrais e símbolos gregos:
+\begin{equation}\label{eq:energia}
+  E_{\text{total}} = \frac{1}{2} m v^{2} + \int_{0}^{T} \alpha(t) P(t)\,dt
+\end{equation}
+
+\section{Tabela Booktabs e Caixa de Destaque}\label{sec:tabela}
+A Tabela~\ref{tab:resumo} reúne métricas validadas automaticamente pelo DocTeX:
+
+\begin{table}[h]
+\centering
+\caption{Indicadores de fidelidade validados pelo DocTeX.}\label{tab:resumo}
+\begin{tabular}{lcc}
+\toprule
+\rowcolor{DocIce}
+\textbf{Recurso} & \textbf{Status} & \textbf{Editável no Word} \\
+\midrule
+Equações OMML (\texttt{amsmath}) & Suportado & Sim \\
+Referências \texttt{SEQ}/\texttt{REF} & Suportado & Sim (\texttt{F9}) \\
+Caixas \texttt{tcolorbox} (M13) & Suportado & Sim \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{tcolorbox}[colframe=DocNavy,colback=DocIce,title=Dica de Validação]
+Se notar qualquer diferença visual entre o PDF gerado pelo \LaTeX{} e o arquivo
+\texttt{.docx} aberto no Microsoft Word, envie seu relato pelo formulário de
+\textbf{Divergência Visual} no GitHub do DocTeX!
+\end{tcolorbox}
+
+\end{document}

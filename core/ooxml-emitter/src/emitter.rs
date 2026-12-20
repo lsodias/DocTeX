@@ -2,7 +2,8 @@
 
 use crate::document_xml::build_document_xml;
 use crate::parts::{
-    content_types_xml, document_rels_xml, font_table_xml, footer_page_number_xml, footnotes_xml,
+    content_types_xml_with_parts, document_rels_xml_with_parts, font_table_xml, footer_empty_xml,
+    footer_fancy_xml, footer_page_number_xml, footnotes_xml, header_empty_xml, header_fancy_xml,
     numbering_xml, root_rels_xml, settings_xml,
 };
 use crate::template::{ResolvedTemplate, StyleProfile};
@@ -83,13 +84,24 @@ pub fn emit_docx_bytes_with_config(
 ) -> Result<EmitResult, EmitError> {
     validate_document(doc).map_err(EmitError::InvalidIr)?;
 
-    let resolved_template = match (&config.template_path, config.profile) {
+    let is_report_class = matches!(
+        doc.metadata.document_class.as_deref(),
+        Some("report" | "book" | "scrreprt" | "scrbook" | "memoir")
+    );
+    let mut resolved_template = match (&config.template_path, config.profile) {
         (Some(path), _) => {
             ResolvedTemplate::from_docx_file(path).map_err(EmitError::TemplateLoad)?
         }
         (None, Some(prof)) => ResolvedTemplate::from_profile(prof),
-        (None, None) => ResolvedTemplate::from_tex_layout(doc.metadata.layout.as_ref()),
+        (None, None) => ResolvedTemplate::from_tex_layout_for_class(
+            doc.metadata.layout.as_ref(),
+            is_report_class,
+        ),
     };
+    if let Some(word_lang) = normalize_word_language(doc.metadata.language.as_deref()) {
+        resolved_template.styles_xml =
+            inject_default_language(&resolved_template.styles_xml, word_lang);
+    }
 
     let built = build_document_xml(doc, &resolved_template);
 
@@ -97,12 +109,27 @@ pub fn emit_docx_bytes_with_config(
     let mut zip = ZipWriter::new(cursor);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
-    write_entry(&mut zip, "[Content_Types].xml", &content_types_xml(), opts)?;
+    let hf_cfg = doc
+        .metadata
+        .layout
+        .as_ref()
+        .and_then(|l| l.header_footer.as_ref());
+
+    write_entry(
+        &mut zip,
+        "[Content_Types].xml",
+        &content_types_xml_with_parts(&built.extra_hf_parts),
+        opts,
+    )?;
     write_entry(&mut zip, "_rels/.rels", &root_rels_xml(), opts)?;
     write_entry(
         &mut zip,
         "word/_rels/document.xml.rels",
-        &document_rels_xml(&built.hyperlinks, &built.media_assets),
+        &document_rels_xml_with_parts(
+            &built.hyperlinks,
+            &built.media_assets,
+            &built.extra_hf_parts,
+        ),
         opts,
     )?;
     write_entry(
@@ -124,15 +151,45 @@ pub fn emit_docx_bytes_with_config(
         &footnotes_xml(&built.footnotes),
         opts,
     )?;
-    write_entry(
-        &mut zip,
-        "word/footer1.xml",
-        &footer_page_number_xml(
+    for part in &built.extra_hf_parts {
+        let content = match part.target_in_word.as_str() {
+            "header1.xml" => hf_cfg.map_or_else(header_empty_xml, |hf| {
+                header_fancy_xml(
+                    hf,
+                    &resolved_template.body_font,
+                    resolved_template.body_font_size_hp,
+                    resolved_template.content_width_twips,
+                )
+            }),
+            "header_empty.xml" => header_empty_xml(),
+            "footer_plain.xml" => footer_page_number_xml(
+                &resolved_template.body_font,
+                resolved_template.body_font_size_hp,
+            ),
+            "footer_empty.xml" => footer_empty_xml(),
+            _ => continue,
+        };
+        write_entry(
+            &mut zip,
+            &format!("word/{}", part.target_in_word),
+            &content,
+            opts,
+        )?;
+    }
+    let footer_xml = match hf_cfg {
+        Some(hf) if hf.has_custom_footer() => footer_fancy_xml(
+            hf,
+            &resolved_template.body_font,
+            resolved_template.body_font_size_hp,
+            resolved_template.content_width_twips,
+        ),
+        Some(hf) if hf.suppress_footer => footer_empty_xml(),
+        _ => footer_page_number_xml(
             &resolved_template.body_font,
             resolved_template.body_font_size_hp,
         ),
-        opts,
-    )?;
+    };
+    write_entry(&mut zip, "word/footer1.xml", &footer_xml, opts)?;
     write_entry(
         &mut zip,
         "word/fontTable.xml",
@@ -189,4 +246,42 @@ fn write_entry(
     zip.start_file(name, opts)?;
     zip.write_all(content.as_bytes())?;
     Ok(())
+}
+
+/// Normaliza códigos de idioma do LaTeX/Pandoc (`pt`, `brazil`, `pt-BR`, `en`, `es`, etc.)
+/// para tags BCP-47 aceitas pelo verificador e hifenizador do Microsoft Word.
+fn normalize_word_language(lang: Option<&str>) -> Option<&'static str> {
+    let raw = lang?.trim().to_ascii_lowercase();
+    match raw.as_str() {
+        "pt" | "pt-br" | "pt_br" | "brazil" | "brazilian" => Some("pt-BR"),
+        "pt-pt" | "pt_pt" | "portuguese" | "portuges" => Some("pt-PT"),
+        "en" | "en-us" | "en_us" | "english" | "american" => Some("en-US"),
+        "en-gb" | "en_gb" | "british" => Some("en-GB"),
+        "es" | "es-es" | "es_es" | "spanish" => Some("es-ES"),
+        "fr" | "fr-fr" | "fr_fr" | "french" => Some("fr-FR"),
+        "de" | "de-de" | "de_de" | "german" | "ngerman" => Some("de-DE"),
+        "it" | "it-it" | "it_it" | "italian" => Some("it-IT"),
+        _ => None,
+    }
+}
+
+/// Injeta `<w:lang w:val="..."/>` em `<w:docDefaults><w:rPrDefault><w:rPr>` (se ainda ausente)
+/// para que a hifenização automática e a correção ortográfica do Word respeitem o idioma do `.tex`.
+fn inject_default_language(styles_xml: &str, word_lang: &str) -> String {
+    let Some(rpr_def_start) = styles_xml.find("<w:rPrDefault>") else {
+        return styles_xml.to_string();
+    };
+    let Some(rel_end) = styles_xml[rpr_def_start..].find("</w:rPr>") else {
+        return styles_xml.to_string();
+    };
+    let insert_at = rpr_def_start + rel_end;
+    if styles_xml[rpr_def_start..insert_at].contains("<w:lang") {
+        return styles_xml.to_string();
+    }
+    let tag = format!("        <w:lang w:val=\"{word_lang}\"/>\n      ");
+    let mut out = String::with_capacity(styles_xml.len() + tag.len());
+    out.push_str(&styles_xml[..insert_at]);
+    out.push_str(&tag);
+    out.push_str(&styles_xml[insert_at..]);
+    out
 }

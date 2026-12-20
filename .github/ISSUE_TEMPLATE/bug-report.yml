@@ -1,0 +1,31 @@
+name: "Relatório de Bug"
+description: "Reportar erro de compilação, XML inválido ou falha no CLI doctex"
+title: "[Bug] "
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: "Descrição do erro"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: "Passos e arquivo .tex mínimo para reproduzir"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Saída do comando / relatório JSON (--report) / doctex doctor"
+      render: shell
+  - type: dropdown
+    id: os
+    attributes:
+      label: "Sistema Operacional"
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true

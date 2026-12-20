@@ -1,0 +1,52 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+
+\definecolor{hdrbg}{HTML}{D9E2EC}
+\definecolor{hiyellow}{HTML}{FFF8C5}
+
+\title{Micro-Fixture M05: Tabelas Booktabs, Longtable e Tabularx}
+\author{DocTeX}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\section{Tabelas Padr\~ao e Estendidas}
+
+A Tabela~\ref{tab:basic} valida \texttt{booktabs} com alinhamentos mistos e f\'ormula inline,
+enquanto a Tabela~\ref{tab:full} valida \texttt{tabularx} em largura total.
+
+\begin{table}[htbp]
+\centering
+\caption{Tabela b\'asica com \texttt{booktabs} e sombreamento.}
+\label{tab:basic}
+\begin{tabular}{lcr}
+\toprule
+\rowcolor{hdrbg}
+M\'etrica & F\'ormula & Valor \\
+\midrule
+Precis\~ao & $\alpha + \beta$ & 99{,}5\% \\
+Lat\^encia & $\Delta t$ & \cellcolor{hiyellow} 12 ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Tabela de largura total com \texttt{tabularx}.}
+\label{tab:full}
+\begin{tabularx}{\textwidth}{lXr}
+\toprule
+\rowcolor{hdrbg}
+C\'odigo & Descri\c{c}\~ao detalhada do requisito funcional & Status \\
+\midrule
+R-01 & Preservar colunas curtas em uma \'unica linha sem hifeniza\c{c}\~ao for\c{c}ada & Conclu\'ido \\
+R-02 & Alinhar c\'elulas ao topo com espa\c{c}amento compacto compat\'ivel ao PDF & Validado \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}

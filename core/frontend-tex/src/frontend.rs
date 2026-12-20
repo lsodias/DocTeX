@@ -4,8 +4,11 @@
 //! `latexml-oxide`, `LuaLaTeX + luamml` ou frontends de teste) preservando o runner TeX,
 //! o pré-processador de inclusões/macros, a externalização gráfica e o emissor OOXML.
 
-use crate::pandoc::{find_pandoc, pandoc_ast_to_ir, run_pandoc_ast};
+use crate::colors_and_tables::{ColorPalette, rewrite_tables_and_colors_for_pandoc};
+use crate::elements::callouts::{fold_callout_blocks, rewrite_callouts_for_pandoc};
+use crate::pandoc::{find_pandoc, pandoc_ast_to_ir_with_colors, run_pandoc_ast};
 use crate::pipeline::FrontendError;
+use crate::report_directives::rewrite_report_directives_for_pandoc;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tex2docx_graphics::CompiledGraphic;
@@ -68,10 +71,15 @@ impl TexFrontend for PandocFrontend {
     fn parse_to_ir(&self, input: &FrontendInput<'_>) -> Result<Document, FrontendError> {
         let pandoc_bin =
             find_pandoc(self.binary_override.as_deref()).ok_or(FrontendError::PandocNotFound)?;
-        let ast = run_pandoc_ast(&pandoc_bin, input.tex_content, input.working_dir)
+        let palette = ColorPalette::from_tex(input.tex_content);
+        let tex_for_pandoc = rewrite_report_directives_for_pandoc(input.tex_content);
+        let tex_for_pandoc = rewrite_tables_and_colors_for_pandoc(&tex_for_pandoc, &palette);
+        let (tex_for_pandoc, callout_specs) =
+            rewrite_callouts_for_pandoc(&tex_for_pandoc, &palette);
+        let ast = run_pandoc_ast(&pandoc_bin, &tex_for_pandoc, input.working_dir)
             .map_err(FrontendError::PandocFailed)?;
 
-        Ok(pandoc_ast_to_ir(
+        let mut doc = pandoc_ast_to_ir_with_colors(
             &ast,
             input.labels,
             input.citations,
@@ -79,6 +87,9 @@ impl TexFrontend for PandocFrontend {
             input.working_dir,
             input.document_class.map(ToString::to_string),
             input.uses_booktabs,
-        ))
+            &palette,
+        );
+        doc.blocks = fold_callout_blocks(doc.blocks, &callout_specs);
+        Ok(doc)
     }
 }

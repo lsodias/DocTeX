@@ -1,5 +1,6 @@
 //! Partes XML estruturais do pacote OPC `.docx` (ECMA-376).
 
+use tex2docx_ir::HeaderFooterConfig;
 use tex2docx_math_omml::{OMML_NS, WORD_NS};
 
 pub const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -19,6 +20,15 @@ pub struct MediaAsset {
     pub bytes: Vec<u8>,
 }
 
+/// Parte extra de cabeçalho ou rodapé (`word/header1.xml`, `word/footer_plain.xml`, etc.).
+#[derive(Debug, Clone)]
+pub struct ExtraHfPart {
+    pub rel_id: String,
+    /// Caminho relativo dentro de `word/` (ex.: `header1.xml`, `footer_empty.xml`).
+    pub target_in_word: String,
+    pub is_header: bool,
+}
+
 pub fn xml_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len() + 8);
     for ch in input.chars() {
@@ -35,6 +45,34 @@ pub fn xml_escape(input: &str) -> String {
 }
 
 pub fn content_types_xml() -> String {
+    content_types_xml_with_parts(&[])
+}
+
+pub fn content_types_xml_with_header(include_header: bool) -> String {
+    if include_header {
+        content_types_xml_with_parts(&[ExtraHfPart {
+            rel_id: String::new(),
+            target_in_word: "header1.xml".to_string(),
+            is_header: true,
+        }])
+    } else {
+        content_types_xml_with_parts(&[])
+    }
+}
+
+pub fn content_types_xml_with_parts(extra_hf_parts: &[ExtraHfPart]) -> String {
+    let mut extra_overrides = String::new();
+    for part in extra_hf_parts {
+        let ct = if part.is_header {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
+        } else {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"
+        };
+        extra_overrides.push_str(&format!(
+            "\n  <Override PartName=\"/word/{}\" ContentType=\"{ct}\"/>",
+            xml_escape(&part.target_in_word)
+        ));
+    }
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="{CONTENT_TYPES_NS}">
@@ -48,7 +86,7 @@ pub fn content_types_xml() -> String {
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
   <Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
   <Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>
-  <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>
+  <Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>{extra_overrides}
   <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
   <Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/>
 </Types>
@@ -67,6 +105,30 @@ pub fn root_rels_xml() -> String {
 }
 
 pub fn document_rels_xml(hyperlinks: &[(String, String)], media: &[MediaAsset]) -> String {
+    document_rels_xml_with_parts(hyperlinks, media, &[])
+}
+
+pub fn document_rels_xml_with_header(
+    hyperlinks: &[(String, String)],
+    media: &[MediaAsset],
+    header_rel_id: Option<&str>,
+) -> String {
+    let extra: Vec<ExtraHfPart> = header_rel_id
+        .map(|rid| ExtraHfPart {
+            rel_id: rid.to_string(),
+            target_in_word: "header1.xml".to_string(),
+            is_header: true,
+        })
+        .into_iter()
+        .collect();
+    document_rels_xml_with_parts(hyperlinks, media, &extra)
+}
+
+pub fn document_rels_xml_with_parts(
+    hyperlinks: &[(String, String)],
+    media: &[MediaAsset],
+    extra_hf_parts: &[ExtraHfPart],
+) -> String {
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="{PKG_REL_NS}">
@@ -78,6 +140,20 @@ pub fn document_rels_xml(hyperlinks: &[(String, String)], media: &[MediaAsset]) 
   <Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/>
 "#
     );
+
+    for part in extra_hf_parts {
+        let rel_type = if part.is_header {
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+        } else {
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
+        };
+        xml.push_str(&format!(
+            r#"  <Relationship Id="{}" Type="{rel_type}" Target="{}"/>
+"#,
+            xml_escape(&part.rel_id),
+            xml_escape(&part.target_in_word)
+        ));
+    }
 
     for (rid, url) in hyperlinks {
         xml.push_str(&format!(
@@ -101,12 +177,16 @@ pub fn document_rels_xml(hyperlinks: &[(String, String)], media: &[MediaAsset]) 
     xml
 }
 
+/// Configurações OOXML (`word/settings.xml`).
+/// Não inclui `<w:updateFields w:val="true"/>` para evitar o alerta de segurança
+/// do Microsoft Word ao abrir ("Este documento contém campos que podem fazer
+/// referência a outros arquivos"); os valores de `SEQ`, `REF` e prévias de `TOC`
+/// já são pré-calculados pelo DocTeX e podem ser atualizados manualmente (`F9`).
 pub fn settings_xml(math_font: &str) -> String {
     let mf = xml_escape(math_font);
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="{WORD_NS}" xmlns:m="{OMML_NS}">
-  <w:updateFields w:val="true"/>
   <w:defaultTabStop w:val="720"/>
   <m:mathPr>
     <m:mathFont m:val="{mf}"/>
@@ -292,6 +372,22 @@ pub fn styles_xml() -> String {
       <w:jc w:val="left"/>
       <w:spacing w:before="280" w:after="100"/>
       <w:outlineLvl w:val="0"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:sz w:val="28"/>
+      <w:szCs w:val="28"/>
+    </w:rPr>
+  </w:style>
+
+  <w:style w:type="paragraph" w:styleId="TOCHeading">
+    <w:name w:val="TOC Heading"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:jc w:val="left"/>
+      <w:spacing w:before="280" w:after="100"/>
     </w:pPr>
     <w:rPr>
       <w:b/>
@@ -512,4 +608,213 @@ pub fn footer_page_number_xml(font_name: &str, font_size_hp: u32) -> String {
 </w:ftr>
 "#
     )
+}
+
+/// Cabeçalho vazio (`word/header_empty.xml`) para páginas iniciais de capítulo/capa (`plain`/`empty`).
+pub fn header_empty_xml() -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="{WORD_NS}">
+  <w:p/>
+</w:hdr>
+"#
+    )
+}
+
+/// Rodapé vazio (usado quando `\pagestyle{empty}` ou `\fancyhf{}` suprime a paginação padrão).
+pub fn footer_empty_xml() -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="{WORD_NS}">
+  <w:p/>
+</w:ftr>
+"#
+    )
+}
+
+/// Cabeçalho personalizado em 3 zonas (Esquerda / Centro / Direita) a partir de `fancyhdr`.
+pub fn header_fancy_xml(
+    hf: &HeaderFooterConfig,
+    font_name: &str,
+    font_size_hp: u32,
+    content_width_twips: u32,
+) -> String {
+    let para = build_three_zone_hf_paragraph(
+        hf.header_left.as_deref(),
+        hf.header_center.as_deref(),
+        hf.header_right.as_deref(),
+        hf.header_rule,
+        true,
+        font_name,
+        font_size_hp,
+        content_width_twips,
+    );
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:hdr xmlns:w="{WORD_NS}">
+{para}</w:hdr>
+"#
+    )
+}
+
+/// Rodapé personalizado em 3 zonas (Esquerda / Centro / Direita) a partir de `fancyhdr`.
+pub fn footer_fancy_xml(
+    hf: &HeaderFooterConfig,
+    font_name: &str,
+    font_size_hp: u32,
+    content_width_twips: u32,
+) -> String {
+    let para = build_three_zone_hf_paragraph(
+        hf.footer_left.as_deref(),
+        hf.footer_center.as_deref(),
+        hf.footer_right.as_deref(),
+        hf.footer_rule,
+        false,
+        font_name,
+        font_size_hp,
+        content_width_twips,
+    );
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="{WORD_NS}">
+{para}</w:ftr>
+"#
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_three_zone_hf_paragraph(
+    left: Option<&str>,
+    center: Option<&str>,
+    right: Option<&str>,
+    draw_rule: bool,
+    is_header: bool,
+    font_name: &str,
+    font_size_hp: u32,
+    content_width_twips: u32,
+) -> String {
+    let f = xml_escape(font_name);
+    let sz = font_size_hp.saturating_sub(2).max(16);
+    let half_w = content_width_twips / 2;
+    let border_xml = if draw_rule {
+        if is_header {
+            r#"<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="4" w:color="auto"/></w:pBdr>"#
+        } else {
+            r#"<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="auto"/></w:pBdr>"#
+        }
+    } else {
+        ""
+    };
+
+    let mut out = format!(
+        r#"  <w:p><w:pPr>{border_xml}<w:tabs><w:tab w:val="center" w:pos="{half_w}"/><w:tab w:val="right" w:pos="{content_width_twips}"/></w:tabs></w:pPr>"#
+    );
+
+    if let Some(l) = left
+        && !l.is_empty()
+    {
+        emit_hf_slot_runs(l, &f, sz, &mut out);
+    }
+
+    let has_center = center.is_some_and(|c| !c.is_empty());
+    let has_right = right.is_some_and(|r| !r.is_empty());
+
+    if has_center || has_right {
+        out.push_str("<w:r><w:tab/></w:r>");
+        if let Some(c) = center
+            && !c.is_empty()
+        {
+            emit_hf_slot_runs(c, &f, sz, &mut out);
+        }
+    }
+    if has_right {
+        out.push_str("<w:r><w:tab/></w:r>");
+        if let Some(r) = right {
+            emit_hf_slot_runs(r, &f, sz, &mut out);
+        }
+    }
+
+    out.push_str("</w:p>\n");
+    out
+}
+
+fn emit_hf_slot_runs(slot: &str, escaped_font: &str, sz: u32, out: &mut String) {
+    let rpr = format!(
+        r#"<w:rPr><w:rFonts w:ascii="{escaped_font}" w:hAnsi="{escaped_font}" w:cs="{escaped_font}"/><w:sz w:val="{sz}"/><w:szCs w:val="{sz}"/></w:rPr>"#
+    );
+
+    let emit_field = |instr: &str, fallback: &str, out: &mut String| {
+        out.push_str(&format!(
+            r#"<w:r>{rpr}<w:fldChar w:fldCharType="begin"/></w:r><w:r>{rpr}<w:instrText xml:space="preserve"> {instr} </w:instrText></w:r><w:r>{rpr}<w:fldChar w:fldCharType="separate"/></w:r><w:r>{rpr}<w:t>{fallback}</w:t></w:r><w:r>{rpr}<w:fldChar w:fldCharType="end"/></w:r>"#
+        ));
+    };
+
+    let emit_plain = |text: &str, out: &mut String| {
+        if !text.is_empty() {
+            out.push_str(&format!(
+                r#"<w:r>{rpr}<w:t xml:space="preserve">{}</w:t></w:r>"#,
+                xml_escape(text)
+            ));
+        }
+    };
+
+    let mut i = 0usize;
+    let mut literal_start = 0usize;
+    let bytes = slot.as_bytes();
+
+    while i < bytes.len() {
+        let rest = &slot[i..];
+        let matched: Option<(usize, &str, &str, bool)> = if rest.starts_with("\\pageref{LastPage}")
+        {
+            Some(("\\pageref{LastPage}".len(), "NUMPAGES", "1", false))
+        } else if rest.starts_with("\\thelastpage")
+            && !rest
+                .as_bytes()
+                .get("\\thelastpage".len())
+                .is_some_and(u8::is_ascii_alphabetic)
+        {
+            Some(("\\thelastpage".len(), "NUMPAGES", "1", false))
+        } else if rest.starts_with("\\thepage")
+            && !rest
+                .as_bytes()
+                .get("\\thepage".len())
+                .is_some_and(u8::is_ascii_alphabetic)
+        {
+            let consume_escaped_space = rest["\\thepage".len()..].starts_with("\\ ");
+            let len = "\\thepage".len() + if consume_escaped_space { 2 } else { 0 };
+            Some((len, "PAGE", "1", consume_escaped_space))
+        } else if rest.starts_with("\\leftmark")
+            && !rest
+                .as_bytes()
+                .get("\\leftmark".len())
+                .is_some_and(u8::is_ascii_alphabetic)
+        {
+            Some(("\\leftmark".len(), "STYLEREF 1", "", false))
+        } else if rest.starts_with("\\rightmark")
+            && !rest
+                .as_bytes()
+                .get("\\rightmark".len())
+                .is_some_and(u8::is_ascii_alphabetic)
+        {
+            Some(("\\rightmark".len(), "STYLEREF 2", "", false))
+        } else {
+            None
+        };
+
+        if let Some((len, instr, fallback, trailing_space)) = matched {
+            emit_plain(&slot[literal_start..i], out);
+            emit_field(instr, fallback, out);
+            if trailing_space {
+                emit_plain(" ", out);
+            }
+            i += len;
+            literal_start = i;
+            continue;
+        }
+
+        let ch = rest.chars().next().unwrap();
+        i += ch.len_utf8();
+    }
+
+    emit_plain(&slot[literal_start..], out);
 }

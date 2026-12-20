@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DocTeX — Compilador Open-Source de LaTeX para Word (.docx)</title>
+    <meta
+      name="description"
+      content="Converta projetos LaTeX (.tex) em documentos Microsoft Word (.docx) nativos e editáveis com equações OMML, referências cruzadas SEQ/REF, gráficos TikZ vetoriais e fidelidade 1:1 ao PDF."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="DocTeX — LaTeX (.tex) para Word (.docx) nativo e editável" />
+    <meta
+      property="og:description"
+      content="Compilador open-source em Rust + Tauri v2: equações OMML editáveis, campos SEQ/REF, TikZ/PGFPlots vetorial, ABNT/IEEE e fidelidade 1:1 ao PDF."
+    />
+    <meta property="og:url" content="https://lsodias.github.io/DocTeX/" />
+    <meta property="og:image" content="https://lsodias.github.io/DocTeX/assets/og-card.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="navbar">
+      <div class="container nav-inner">
+        <a class="brand" href="#top" aria-label="DocTeX">
+          <img src="./assets/logo-mark.svg" alt="" width="36" height="36" />
+          <span class="brand-wordmark">DocT<span class="tex-e">E</span>X</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Navegação">
+          <a href="#features" data-i18n="nav.features">Recursos</a>
+          <a href="#architecture" data-i18n="nav.arch">Arquitetura</a>
+          <a href="#download" data-i18n="nav.download">Download</a>
+          <a href="#how-to-test" data-i18n="nav.guide">Como testar</a>
+          <a href="#roadmap" data-i18n="nav.roadmap">Roadmap</a>
+          <a href="#community" data-i18n="nav.community">Comunidade</a>
+        </nav>
+
+        <div class="nav-actions">
+          <div class="lang-switch" role="group" aria-label="Idioma">
+            <button type="button" class="lang-btn active" data-lang="pt">PT</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <a
+            class="btn ghost small"
+            href="https://github.com/lsodias/DocTeX"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="pill-row">
+              <span class="pill accent" id="release-pill">v0.1.1 • Release Público</span>
+              <span class="pill" data-i18n="hero.badge">Open-Source MIT • Tudo-em-Um (Zero Dependências)</span>
+            </div>
+
+            <h1 data-i18n="hero.title">
+              Do LaTeX ao Word nativo — sem quebrar equações, referências nem layout.
+            </h1>
+
+            <p class="lead" data-i18n="hero.subtitle">
+              O <strong>DocTeX</strong> é um compilador gratuito e multiplataforma que usa o próprio
+              <code>LuaLaTeX</code> como fonte de verdade para gerar documentos
+              <code>.docx</code> editáveis com fidelidade visual 1:1 ao PDF.
+            </p>
+
+            <div class="cta-row">
+              <a
+                id="hero-download-btn"
+                class="btn primary large"
+                href="https://github.com/lsodias/DocTeX/releases/tag/v0.1.1"
+              >
+                <span id="hero-download-label">Baixar DocTeX v0.1.1</span>
+                <span id="hero-download-meta" class="btn-meta">macOS • Windows • Linux</span>
+              </a>
+              <a class="btn secondary large" href="#download" data-i18n="hero.allDownloads">
+                Todas as plataformas &amp; CLI
+              </a>
+            </div>
+
+            <p class="micro-note" data-i18n="hero.micro">
+              Gratuito para sempre • macOS universal (.dmg), Windows (.exe/.msi), Linux (.deb/.AppImage) e CLI <code>doctex</code>.
+            </p>
+          </div>
+
+          <!-- PREVIEW VISUAL LADO A LADO -->
+          <div class="hero-preview" aria-label="Comparação LaTeX para Word nativo">
+            <div class="preview-card code-pane">
+              <div class="pane-bar">
+                <span class="dots"><i></i><i></i><i></i></span>
+                <span class="pane-title">artigo.tex</span>
+                <span class="pane-tag">LaTeX</span>
+              </div>
+              <pre><code><span class="tok-cmd">\section</span>{Modelo Analítico}<span class="tok-cmd">\label</span>{sec:modelo}
+A Equação~<span class="tok-cmd">\eqref</span>{eq:energia} define o balanço:
+
+<span class="tok-cmd">\begin</span>{equation}<span class="tok-cmd">\label</span>{eq:energia}
+  E = <span class="tok-cmd">\frac</span>{1}{2} m v^2 + <span class="tok-cmd">\int</span>_0^T P(t)\,dt
+<span class="tok-cmd">\end</span>{equation}
+
+<span class="tok-cmd">\begin</span>{tcolorbox}[title=Resultado]
+  Tabela~<span class="tok-cmd">\ref</span>{tab:sla} validada em 100\%.
+<span class="tok-cmd">\end</span>{tcolorbox}</code></pre>
+            </div>
+
+            <div class="preview-arrow" aria-hidden="true">→</div>
+
+            <div class="preview-card docx-pane">
+              <div class="pane-bar">
+                <span class="pane-title">artigo.docx — Microsoft Word</span>
+                <span class="pane-tag ok">OPC Tier 0 OK</span>
+              </div>
+              <div class="docx-sheet">
+                <div class="docx-heading">1 &nbsp; Modelo Analítico</div>
+                <p class="docx-text">
+                  A Equação <span class="field-chip" title="Campo dinâmico Word REF">(1)</span> define o balanço:
+                </p>
+                <div class="docx-eq">
+                  <span class="eq-formula">
+                    <em>E</em> = <span class="frac"><span>1</span><span>2</span></span><em>mv</em><sup>2</sup> +
+                    <span class="int">∫</span><sub>0</sub><sup><em>T</em></sup> <em>P</em>(<em>t</em>) <em>dt</em>
+                  </span>
+                  <span class="eq-num field-chip" title="Campo dinâmico Word SEQ">(1)</span>
+                </div>
+                <div class="docx-callout">
+                  <div class="docx-callout-title">Resultado</div>
+                  <div class="docx-callout-body">
+                    Tabela <span class="field-chip">1</span> validada em 100%.
+                  </div>
+                </div>
+                <div class="docx-badges">
+                  <span>OMML editável</span>
+                  <span>SEQ / REF (F9)</span>
+                  <span>CMU Serif 1:1</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RECURSOS -->
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow" data-i18n="features.eyebrow">Projetado para fidelidade real</span>
+            <h2 data-i18n="features.title">Resolve os “últimos 10%” que conversores genéricos quebram</h2>
+            <p data-i18n="features.subtitle">
+              Ideal para artigos científicos, dissertações, teses e relatórios técnicos corporativos revisados no Microsoft Word.
+            </p>
+          </div>
+
+          <div class="cards-grid">
+            <article class="feature-card">
+              <div class="icon-badge">∑</div>
+              <h3 data-i18n="f1.title">Equações OMML 100% editáveis</h3>
+              <p data-i18n="f1.desc">
+                Tradutor nativo em Rust para equações inline e display (<code>equation</code>, <code>align</code>, <code>gather</code>, <code>cases</code>, matrizes) editáveis no editor oficial do Word.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="icon-badge">#</div>
+              <h3 data-i18n="f2.title">Numeração dinâmica SEQ, REF e TOC</h3>
+              <p data-i18n="f2.desc">
+                Usa o <code>.aux</code> oficial do LuaLaTeX para pré-calcular contadores (abertura limpa sem alertas no Word) mantendo campos dinâmicos atualizáveis com <code>F9</code>.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="icon-badge">◈</div>
+              <h3 data-i18n="f3.title">TikZ, PGFPlots e PDFs vetoriais</h3>
+              <p data-i18n="f3.desc">
+                Externalização paralela para SVG (<code>dvisvgm --no-fonts</code> / <code>pdftocairo</code>) embutido como <code>asvg:svgBlip</code> com fallback PNG 2× automático.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="icon-badge">¶</div>
+              <h3 data-i18n="f4.title">Fidelidade 1:1 + Perfis ABNT &amp; IEEE</h3>
+              <p data-i18n="f4.desc">
+                Espelha margens, recuos, <code>CMU Serif</code>, <code>xcolor</code>, <code>longtable</code>, <code>fancyhdr</code> e <code>tcolorbox</code> — ou aplica perfis ABNT, IEEE, Corporativo e <code>--template</code>.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="icon-badge">⌘</div>
+              <h3 data-i18n="f5.title">App Desktop Tauri v2 leve</h3>
+              <p data-i18n="f5.desc">
+                Arraste arquivos <code>.tex</code> ou pastas de projeto, acompanhe o progresso por estágio, clique nos diagnósticos para abrir a linha exata e instale TinyTeX e fontes CMU com 1 clique.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="icon-badge">✓</div>
+              <h3 data-i18n="f6.title">Validador OPC nativo &amp; CLI</h3>
+              <p data-i18n="f6.desc">
+                Todo <code>.docx</code> passa por validação XML/OPC Tier 0 (zero avisos de reparo no Word). A CLI <code>doctex</code> oferece <code>validate</code>, <code>--report-schema v2</code> e <code>--json</code> para CI.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMO FUNCIONA -->
+      <section id="how-it-works" class="section alt">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow" data-i18n="how.eyebrow">Arquitetura Híbrida</span>
+            <h2 data-i18n="how.title">Por que o DocTeX mantém fidelidade 1:1 ao PDF?</h2>
+            <p data-i18n="how.subtitle">
+              Em vez de adivinhar o layout do LaTeX, o DocTeX consulta o motor TeX real em ambiente isolado e emite OOXML limpo.
+            </p>
+          </div>
+
+          <ol class="pipeline">
+            <li class="step">
+              <span class="step-num">01</span>
+              <h3 data-i18n="s1.title">Motor TeX Isolado</h3>
+              <p data-i18n="s1.desc">
+                Executa <code>LuaLaTeX</code> (<code>--no-shell-escape</code>) e <code>BibTeX</code> em diretório temporário para extrair geometria real, <code>.aux</code> e <code>.bbl</code>.
+              </p>
+            </li>
+            <li class="step">
+              <span class="step-num">02</span>
+              <h3 data-i18n="s2.title">Gráficos &amp; IR Canônica v1</h3>
+              <p data-i18n="s2.desc">
+                Expande macros personalizadas, externaliza <code>TikZ</code>/<code>PGFPlots</code> em paralelo e valida o documento no contrato JSON Schema <code>ir-v1</code>.
+              </p>
+            </li>
+            <li class="step">
+              <span class="step-num">03</span>
+              <h3 data-i18n="s3.title">OMML &amp; Emissor OOXML</h3>
+              <p data-i18n="s3.desc">
+                Gera <code>word/document.xml</code> modular por família textual, equações OMML nativas, cabeçalhos <code>fancyhdr</code> e campos <code>SEQ</code>/<code>REF</code>/<code>TOC</code>.
+              </p>
+            </li>
+            <li class="step">
+              <span class="step-num">04</span>
+              <h3 data-i18n="s4.title">Validação OPC Tier 0</h3>
+              <p data-i18n="s4.desc">
+                Audita integridade ZIP, XML sem DTD, relacionamentos internos e IDs únicos antes de entregar o <code>.docx</code> pronto para o Word.
+              </p>
+            </li>
+          </ol>
+
+          <!-- ARQUITETURA, ESTRATÉGIA E SUGESTÕES -->
+          <div id="architecture" class="arch-wrap">
+            <div class="section-head arch-head">
+              <span class="eyebrow" data-i18n="arch.eyebrow">Estratégia &amp; Engenharia Aberta</span>
+              <h2 data-i18n="arch.title">Como resolvemos a conversão LaTeX → DOCX</h2>
+              <p data-i18n="arch.subtitle">
+                LaTeX é uma linguagem Turing-completa orientada a macros e caixas; Word (OOXML) é um formato declarativo em XML/ZIP. Entenda por que adotamos um compilador híbrido modular.
+              </p>
+            </div>
+
+            <div class="compare-grid">
+              <article class="compare-card">
+                <span class="cmp-tag" data-i18n="arch.c1.tag">Abordagem 1 • Limitada</span>
+                <h3 data-i18n="arch.c1.title">Conversores puramente simbólicos</h3>
+                <p data-i18n="arch.c1.desc">
+                  Tentam interpretar o <code>.tex</code> sem rodar o motor TeX. Resultado: contadores errados, macros ignoradas, diagramas <code>TikZ</code> perdidos e margens genéricas.
+                </p>
+              </article>
+
+              <article class="compare-card">
+                <span class="cmp-tag" data-i18n="arch.c2.tag">Abordagem 2 • Ineditável</span>
+                <h3 data-i18n="arch.c2.title">Conversão a partir do PDF</h3>
+                <p data-i18n="arch.c2.desc">
+                  Copia a aparência visual, mas destrói a semântica: cria caixas de texto soltas, transforma equações em imagens/texto quebrado e elimina campos dinâmicos <code>SEQ</code>/<code>REF</code>.
+                </p>
+              </article>
+
+              <article class="compare-card winner">
+                <span class="cmp-tag ok" data-i18n="arch.c3.tag">Estratégia DocTeX • Híbrida</span>
+                <h3 data-i18n="arch.c3.title">Motor TeX Real + IR v1 + Emissor OOXML</h3>
+                <p data-i18n="arch.c3.desc">
+                  Usa o <code>LuaLaTeX</code> real em sandbox como oráculo de geometria, <code>.aux</code> e <code>.bbl</code>, desacopla frontends via <strong>IR Canônica v1</strong> e emite <strong>OMML + OOXML nativos</strong> validados no Tier 0.
+                </p>
+              </article>
+            </div>
+
+            <div class="crates-box">
+              <div class="crates-head">
+                <div>
+                  <h3 data-i18n="arch.topoTitle">Topologia Modular: 7 Crates Rust + App Desktop Tauri v2</h3>
+                  <p class="issues-sub" data-i18n="arch.topoSub">
+                    Cada família de elementos textuais (<code>M01–M29</code>, ADR 0003) vive em submódulos espelhados em <code>elements/</code>, permitindo contribuições paralelas sem conflitos.
+                  </p>
+                </div>
+                <div class="arch-doc-links">
+                  <a class="btn secondary small" href="https://github.com/lsodias/DocTeX/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer" data-i18n="arch.docMd">
+                    ARCHITECTURE.md ↗
+                  </a>
+                  <a class="btn secondary small" href="https://github.com/lsodias/DocTeX/blob/main/docs/apresentacao/arquitetura-doctex.pdf" target="_blank" rel="noopener noreferrer" data-i18n="arch.docPdf">
+                    PDF Técnico ↗
+                  </a>
+                </div>
+              </div>
+
+              <div class="crates-grid">
+                <div class="crate-item">
+                  <code>core/ir</code>
+                  <span data-i18n="arch.cr1">IR Canônica v1, bookmarks determinísticos e validação JSON Schema.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/tex-runner</code>
+                  <span data-i18n="arch.cr2">LuaLaTeX/BibTeX isolados, sonda de layout, parsers <code>.aux</code>/<code>.bbl</code>/<code>.log</code> e TinyTeX/CTAN.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/graphics</code>
+                  <span data-i18n="arch.cr3">Externalização paralela de TikZ, PGFPlots e <code>.pdf</code>/<code>.eps</code> → SVG + PNG 2×.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/frontend-tex</code>
+                  <span data-i18n="arch.cr4">Pré-processador, expansor de macros, <code>trait TexFrontend</code> plugável e módulos <code>elements/</code>.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/math-omml</code>
+                  <span data-i18n="arch.cr5">Compilador nativo LaTeX Math → OMML (<code>m:oMath</code> / <code>m:oMathPara</code>) para o Word.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/ooxml-emitter</code>
+                  <span data-i18n="arch.cr6">Emissor modular OOXML, perfis 1:1/ABNT/IEEE, <code>--template</code> seguro e validador OPC Tier 0.</span>
+                </div>
+                <div class="crate-item">
+                  <code>core/cli</code>
+                  <span data-i18n="arch.cr7">Executável <code>doctex</code>, relatório v2 (<code>--json</code>) e normalizador OpenType de fontes CMU.</span>
+                </div>
+                <div class="crate-item highlight">
+                  <code>desktop/ (Tauri v2)</code>
+                  <span data-i18n="arch.cr8">UI multiplataforma consumindo <code>core/*</code> direto, diagnósticos clicáveis e runtime Tudo-em-Um offline (Pandoc + TinyTeX + CMU).</span>
+                </div>
+              </div>
+
+              <div class="adr-links">
+                <span data-i18n="arch.adrsLabel">Decisões registradas (ADRs):</span>
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/adr/0001-core-architecture.md" target="_blank" rel="noopener noreferrer">ADR 0001 (Core Rust + Tauri v2)</a>
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/adr/0003-modular-elements-architecture.md" target="_blank" rel="noopener noreferrer">ADR 0003 (Módulos M01–M29)</a>
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/adr/0004-desktop-architecture-and-preview.md" target="_blank" rel="noopener noreferrer">ADR 0004 (Desktop &amp; Preview)</a>
+              </div>
+            </div>
+
+            <!-- ESPAÇO DE SUGESTÕES SOBRE ARQUITETURA & ESTRATÉGIA -->
+            <div class="suggest-box">
+              <div class="suggest-copy">
+                <span class="eyebrow" data-i18n="arch.sugEyebrow">Espaço Aberto para Sugestões</span>
+                <h3 data-i18n="arch.sugTitle">Tem ideias para melhorar nossa arquitetura ou estratégia de conversão?</h3>
+                <p data-i18n="arch.sugDesc">
+                  Queremos ouvir especialistas em TeX/LaTeX, desenvolvedores Rust, pesquisadores e revisores Word. Proponha novos frontends (como <code>LaTeXML</code> ou <code>luamml</code>), melhorias na IR v1, otimizações de fidelidade 1:1 ou novos módulos textuais!
+                </p>
+              </div>
+              <div class="suggest-actions">
+                <a
+                  class="btn primary"
+                  href="https://github.com/lsodias/DocTeX/discussions/new?category=ideas&title=%5BArquitetura%5D%20"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="arch.sugBtnArch"
+                >
+                  Sugerir melhoria de arquitetura →
+                </a>
+                <a
+                  class="btn secondary"
+                  href="https://github.com/lsodias/DocTeX/discussions/new?category=ideas&title=%5BEstrat%C3%A9gia%20TeX-%3EDOCX%5D%20"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="arch.sugBtnStrat"
+                >
+                  Propor melhoria de conversão
+                </a>
+                <a
+                  class="btn secondary"
+                  href="https://github.com/lsodias/DocTeX/issues/new?template=new-element-module.yml"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="arch.sugBtnMod"
+                >
+                  Propor novo módulo LaTeX
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DOWNLOAD -->
+      <section id="download" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow" data-i18n="dl.eyebrow">Download Oficial</span>
+            <h2 data-i18n="dl.title">Baixe o DocTeX gratuitamente</h2>
+            <p id="dl-version-note" data-i18n="dl.subtitle">
+              Versão atual: <strong>v0.1.1</strong> — instaladores Tudo-em-Um verificados por <code>SHA256SUMS.txt</code>.
+            </p>
+          </div>
+
+          <div class="platform-tabs" role="tablist" aria-label="Plataformas">
+            <button class="ptab active" data-platform="macos" role="tab" aria-selected="true">macOS</button>
+            <button class="ptab" data-platform="windows" role="tab" aria-selected="false">Windows</button>
+            <button class="ptab" data-platform="linux" role="tab" aria-selected="false">Linux</button>
+            <button class="ptab" data-platform="cli" role="tab" aria-selected="false">CLI (doctex)</button>
+          </div>
+
+          <div class="download-box">
+            <!-- MACOS -->
+            <div class="platform-panel active" id="panel-macos">
+              <div class="dl-grid">
+                <div class="dl-card featured">
+                  <span class="dl-tag" data-i18n="dl.recommended">Recomendado</span>
+                  <h3>DocTeX Desktop (.dmg universal)</h3>
+                  <p data-i18n="dl.macosDesc">Apple Silicon (M1–M4) e Intel • macOS 11+ • Tudo-em-Um (Pandoc + TinyTeX + CMU)</p>
+                  <a class="btn primary" id="link-macos-dmg" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/DocTeX_0.1.1_universal.dmg">
+                    Baixar .dmg universal
+                  </a>
+                </div>
+                <div class="dl-card">
+                  <span class="dl-tag">CLI</span>
+                  <h3>doctex CLI (universal .tar.gz)</h3>
+                  <p data-i18n="dl.macosCli">Binário universal + templates ABNT/IEEE + TinyTeX • 3,5 MB</p>
+                  <a class="btn secondary" id="link-macos-cli" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/doctex-cli-v0.1.1-macos-universal.tar.gz">
+                    Baixar CLI (.tar.gz)
+                  </a>
+                </div>
+              </div>
+              <p class="install-hint" data-i18n="dl.macosHint">
+                <strong>Primeira abertura (sem certificado pago):</strong> clique com o botão direito em <code>DocTeX.app</code> → <strong>Abrir</strong> (ou permita em <em>Ajustes do Sistema → Privacidade e Segurança</em>).
+              </p>
+            </div>
+
+            <!-- WINDOWS -->
+            <div class="platform-panel" id="panel-windows">
+              <div class="dl-grid">
+                <div class="dl-card featured">
+                  <span class="dl-tag" data-i18n="dl.recommended">Recomendado</span>
+                  <h3>DocTeX Desktop (.exe NSIS)</h3>
+                  <p data-i18n="dl.winExe">Instalador Tudo-em-Um (sem exigir admin • Pandoc + TinyTeX + CMU embutidos)</p>
+                  <a class="btn primary" id="link-win-exe" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/DocTeX_0.1.1_x64-setup.exe">
+                    Baixar instalador .exe
+                  </a>
+                </div>
+                <div class="dl-card">
+                  <span class="dl-tag">MSI &amp; CLI</span>
+                  <h3>Instalador .msi / CLI .zip</h3>
+                  <p data-i18n="dl.winOther">Pacote corporativo Windows Installer (.msi) ou binário <code>doctex.exe</code></p>
+                  <div class="inline-btns">
+                    <a class="btn secondary" id="link-win-msi" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/DocTeX_0.1.1_x64_en-US.msi">Baixar .msi</a>
+                    <a class="btn secondary" id="link-win-cli" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/doctex-cli-v0.1.1-windows-x86_64.zip">CLI .zip</a>
+                  </div>
+                </div>
+              </div>
+              <p class="install-hint" data-i18n="dl.winHint">
+                <strong>SmartScreen (sem certificado pago):</strong> na primeira execução, clique em <strong>Mais informações</strong> → <strong>Executar assim mesmo</strong>.
+              </p>
+            </div>
+
+            <!-- LINUX -->
+            <div class="platform-panel" id="panel-linux">
+              <div class="dl-grid">
+                <div class="dl-card featured">
+                  <span class="dl-tag" data-i18n="dl.recommended">Recomendado</span>
+                  <h3>DocTeX Desktop (.deb)</h3>
+                  <p data-i18n="dl.linuxDeb">Ubuntu 24.04 / Debian x86_64 • Tudo-em-Um (Pandoc + TinyTeX + CMU)</p>
+                  <a class="btn primary" id="link-linux-deb" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/DocTeX_0.1.1_amd64.deb">
+                    Baixar pacote .deb
+                  </a>
+                </div>
+                <div class="dl-card">
+                  <span class="dl-tag">Portátil &amp; CLI</span>
+                  <h3>.AppImage &amp; CLI (.tar.gz)</h3>
+                  <p data-i18n="dl.linuxOther">AppImage Tudo-em-Um para qualquer distro Linux ou CLI <code>doctex</code></p>
+                  <div class="inline-btns">
+                    <a class="btn secondary" id="link-linux-appimage" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/DocTeX_0.1.1_amd64.AppImage">AppImage</a>
+                    <a class="btn secondary" id="link-linux-cli" href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/doctex-cli-v0.1.1-linux-x86_64.tar.gz">CLI .tar.gz</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CLI -->
+            <div class="platform-panel" id="panel-cli">
+              <p class="cli-intro" data-i18n="dl.cliIntro">
+                Use a CLI <code>doctex</code> no terminal ou em pipelines de CI/CD para compilar e validar documentos automaticamente:
+              </p>
+              <div class="code-copy">
+                <pre id="cli-snippet"><code># 1. Conferir LuaLaTeX, Pandoc, dvisvgm e tlmgr
+doctex doctor
+
+# 2. Instalar fontes Computer Modern Unicode (CMU) para fidelidade 1:1 no Word
+doctex install-fonts
+
+# 3. Compilar .tex -> .docx com relatório técnico v2
+doctex compile main.tex -o artigo.docx --report relatorio.json --report-schema v2
+
+# 4. Validar integridade OPC Tier 0 do .docx gerado
+doctex validate artigo.docx</code></pre>
+                <button type="button" class="btn secondary small copy-btn" id="btn-copy-cli" data-i18n="dl.copy">
+                  Copiar comandos
+                </button>
+              </div>
+            </div>
+
+            <div class="dl-footer">
+              <span data-i18n="dl.prereq">
+                <strong>Instalador Tudo-em-Um (Zero dependências):</strong> o App Desktop já embute <strong>Pandoc 3.15</strong>, <strong>TinyTeX</strong> (com <code>LuaLaTeX</code>, <code>TikZ</code>, <code>tcolorbox</code>, <code>biber</code>) e as <strong>13 fontes CMU</strong> — extração offline automática na 1ª abertura! <em>(Para usar apenas a CLI avulsa, instale Pandoc + TeX.)</em>
+              </span>
+              <a
+                id="link-checksums"
+                class="checksum-link"
+                href="https://github.com/lsodias/DocTeX/releases/download/v0.1.1/SHA256SUMS.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                SHA256SUMS.txt ↗
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PASSO A PASSO: COMO TESTAR -->
+      <section id="how-to-test" class="section alt">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow" data-i18n="guide.eyebrow">Guia Prático • 2 minutos</span>
+            <h2 data-i18n="guide.title">Passo a passo: como testar o DocTeX</h2>
+            <p data-i18n="guide.subtitle">
+              Assista ao tour rápido em vídeo, baixe o arquivo <code>.tex</code> de exemplo e valide a fidelidade 1:1 do <code>.docx</code> diretamente no Microsoft Word.
+            </p>
+          </div>
+
+          <div class="guide-showcase">
+            <div class="guide-video-frame">
+              <video
+                id="guide-video"
+                controls
+                playsinline
+                preload="metadata"
+                poster="./assets/guide/video-poster.jpg"
+                aria-label="Vídeo passo a passo de como usar e testar o DocTeX"
+              >
+                <source src="./assets/guide/doctex-walkthrough.mp4" type="video/mp4" />
+              </video>
+            </div>
+
+            <aside class="guide-kit">
+              <span class="dl-tag" data-i18n="guide.kitTag">Kit de Teste Oficial</span>
+              <h3 data-i18n="guide.kitTitle">Teste agora com um .tex pronto</h3>
+              <p data-i18n="guide.kitDesc">
+                Não precisa preparar um projeto seu logo de início: baixe o arquivo oficial já testado para conferir equações, referências, tabela e caixa de destaque no Word.
+              </p>
+              <ul class="guide-kit-list">
+                <li data-i18n="guide.kit1">Equação numerada editável em <code>OMML</code></li>
+                <li data-i18n="guide.kit2">Referências cruzadas <code>SEQ</code> / <code>REF</code> atualizáveis com <code>F9</code></li>
+                <li data-i18n="guide.kit3">Tabela <code>booktabs</code> com sombreamento <code>xcolor</code></li>
+                <li data-i18n="guide.kit4">Caixa de destaque <code>tcolorbox</code> (módulo M13)</li>
+              </ul>
+              <div class="guide-kit-actions">
+                <a class="btn primary" href="./samples/exemplo-doctex.tex" download="exemplo-doctex.tex" data-i18n="guide.dlSample">
+                  Baixar exemplo-doctex.tex ↓
+                </a>
+                <a class="btn secondary" href="#download" data-i18n="guide.dlApp">
+                  Baixar App Desktop (v0.1.1 Tudo-em-Um)
+                </a>
+              </div>
+            </aside>
+          </div>
+
+          <ol class="guide-steps">
+            <li class="guide-step">
+              <div class="guide-step-copy">
+                <span class="guide-step-num">01</span>
+                <h3 data-i18n="guide.s1.title">Instale o App e aguarde a preparação automática (offline)</h3>
+                <p data-i18n="guide.s1.desc">
+                  Baixe o instalador <strong>Tudo-em-Um</strong> para o seu sistema acima e abra o <strong>DocTeX</strong>. Na 1ª execução, o próprio app extrai o <strong>TinyTeX</strong> embutido e instala as <strong>13 fontes CMU</strong> automaticamente (100% offline, ~10 segundos), já com <strong>Pandoc 3.15</strong> integrado.
+                </p>
+                <p class="guide-tip" data-i18n="guide.s1.tip">
+                  <strong>Já tem TeX Live, MacTeX ou MiKTeX?</strong> O DocTeX detecta e preserva sua instalação existente sem sobrescrever nada. No macOS (sem certificado pago), abra na 1ª vez com clique direito → <em>Abrir</em>.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="guide-shot"
+                data-lightbox-src="./assets/guide/step-01-ambiente.png"
+                data-lightbox-i18n="guide.s1.title"
+              >
+                <img
+                  src="./assets/guide/step-01-ambiente.png"
+                  alt="Tela da aba Ambiente do DocTeX com LuaLaTeX, TinyTeX e fontes CMU prontos"
+                  loading="lazy"
+                />
+                <span class="shot-zoom" data-i18n="guide.zoom">Clique para ampliar</span>
+              </button>
+            </li>
+
+            <li class="guide-step reverse">
+              <div class="guide-step-copy">
+                <span class="guide-step-num">02</span>
+                <h3 data-i18n="guide.s2.title">Arraste o exemplo-doctex.tex e escolha o perfil</h3>
+                <p data-i18n="guide.s2.desc">
+                  Volte à aba <strong>Compilar</strong> e arraste o arquivo <code>exemplo-doctex.tex</code> (ou qualquer artigo/relatório seu) para a área pontilhada. Escolha o modo <strong>Fiel ao PDF 1:1</strong> (ou <em>ABNT</em> / <em>IEEE</em> / <em>Corporativo</em>) e clique em <strong>Compilar para DOCX</strong>.
+                </p>
+                <p class="guide-tip" data-i18n="guide.s2.tip">
+                  <strong>Dica:</strong> deixe marcada a opção <em>Executar motor TeX (LuaLaTeX)</em> para espelhar margens reais, contadores <code>.aux</code> e gráficos vetoriais <code>TikZ</code>.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="guide-shot"
+                data-lightbox-src="./assets/guide/step-02-compilar.png"
+                data-lightbox-i18n="guide.s2.title"
+              >
+                <img
+                  src="./assets/guide/step-02-compilar.png"
+                  alt="Tela da aba Compilar do DocTeX com arquivo exemplo-doctex.tex e perfil Fiel ao PDF 1:1 selecionado"
+                  loading="lazy"
+                />
+                <span class="shot-zoom" data-i18n="guide.zoom">Clique para ampliar</span>
+              </button>
+            </li>
+
+            <li class="guide-step">
+              <div class="guide-step-copy">
+                <span class="guide-step-num">03</span>
+                <h3 data-i18n="guide.s3.title">Acompanhe o pipeline 4/4 e o selo OPC Tier 0</h3>
+                <p data-i18n="guide.s3.desc">
+                  O DocTeX exibe o tempo de cada estágio (Preparação, Motor TeX + IR, Emissor OOXML/OMML e Validação OPC) e confirma o selo verde <strong>OPC Tier 0 Válido</strong> — garantindo abertura limpa no Word sem avisos de reparo.
+                </p>
+                <p class="guide-tip" data-i18n="guide.s3.tip">
+                  Clique em <strong>Abrir DOCX</strong> ou <strong>Abrir PDF de referência</strong> para comparar os dois documentos lado a lado.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="guide-shot"
+                data-lightbox-src="./assets/guide/step-03-resultado.png"
+                data-lightbox-i18n="guide.s3.title"
+              >
+                <img
+                  src="./assets/guide/step-03-resultado.png"
+                  alt="Resultado da compilação no DocTeX com 4 estágios concluídos e selo OPC Tier 0 Válido"
+                  loading="lazy"
+                />
+                <span class="shot-zoom" data-i18n="guide.zoom">Clique para ampliar</span>
+              </button>
+            </li>
+
+            <li class="guide-step reverse">
+              <div class="guide-step-copy">
+                <span class="guide-step-num">04</span>
+                <h3 data-i18n="guide.s4.title">Inspecione diagnósticos clicáveis (se houver avisos)</h3>
+                <p data-i18n="guide.s4.desc">
+                  Ao testar projetos mais complexos, qualquer macro ou pacote ainda sem suporte completo aparece na aba <strong>Diagnósticos</strong>. Clique em um item para abrir o <em>Inspetor de Código-Fonte</em> com a linha exata destacada e a sugestão de correção.
+                </p>
+                <p class="guide-tip" data-i18n="guide.s4.tip">
+                  Você também pode ativar a opção <em>Salvar relatório técnico report-schema v2</em> para anexar o JSON completo em uma Issue do GitHub.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="guide-shot"
+                data-lightbox-src="./assets/guide/step-04-diagnosticos.png"
+                data-lightbox-i18n="guide.s4.title"
+              >
+                <img
+                  src="./assets/guide/step-04-diagnosticos.png"
+                  alt="Aba Diagnósticos do DocTeX com inspetor de código-fonte destacando a linha do arquivo .tex"
+                  loading="lazy"
+                />
+                <span class="shot-zoom" data-i18n="guide.zoom">Clique para ampliar</span>
+              </button>
+            </li>
+
+            <li class="guide-step">
+              <div class="guide-step-copy">
+                <span class="guide-step-num">05</span>
+                <h3 data-i18n="guide.s5.title">Valide no Microsoft Word e envie seu feedback</h3>
+                <p data-i18n="guide.s5.desc">
+                  Abra o <code>.docx</code> no Microsoft Word (ou LibreOffice Writer) e confira quatro pontos essenciais: clique na equação <code>(1)</code> para editá-la no editor nativo <strong>OMML</strong>, pressione <code>Ctrl+A</code> / <code>Cmd+A</code> e depois <code>F9</code> para atualizar campos <code>SEQ</code>/<code>REF</code>, e compare margens, tabela e caixa <code>tcolorbox</code> com o PDF.
+                </p>
+                <div class="guide-step-actions">
+                  <a
+                    class="btn primary small"
+                    href="https://github.com/lsodias/DocTeX/issues/new?template=fidelity-mismatch.yml"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-i18n="guide.s5.ctaFidelity"
+                  >
+                    Relatar divergência PDF × Word →
+                  </a>
+                  <a
+                    class="btn secondary small"
+                    href="https://github.com/lsodias/DocTeX/discussions"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-i18n="guide.s5.ctaDiscuss"
+                  >
+                    Compartilhar resultado nas Discussions
+                  </a>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="guide-shot guide-shot-pdf"
+                data-lightbox-src="./assets/guide/step-05-pdf-exemplo.png"
+                data-lightbox-i18n="guide.s5.title"
+              >
+                <img
+                  src="./assets/guide/step-05-pdf-exemplo.png"
+                  alt="Página PDF de referência gerada pelo LaTeX a partir de exemplo-doctex.tex"
+                  loading="lazy"
+                />
+                <span class="shot-zoom" data-i18n="guide.zoom">Clique para ampliar</span>
+              </button>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- ROADMAP & ISSUES ABERTAS -->
+      <section id="roadmap" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow" data-i18n="rm.eyebrow">Plano de Desenvolvimento Aberto</span>
+            <h2 data-i18n="rm.title">Roadmap público e Issues prontas para contribuir</h2>
+            <p data-i18n="rm.subtitle">
+              Acompanhe a evolução do DocTeX e escolha uma Issue aberta para ajudar a construir o próximo marco.
+            </p>
+          </div>
+
+          <div class="roadmap-grid">
+            <article class="milestone done">
+              <div class="ms-head">
+                <span class="ms-ver">v0.1.0</span>
+                <span class="ms-status ok" data-i18n="rm.m1.status">Entregue</span>
+              </div>
+              <h3 data-i18n="rm.m1.title">Base Completa + App Desktop</h3>
+              <ul>
+                <li data-i18n="rm.m1.i1">LuaLaTeX ground truth, IR v1 e OMML nativo</li>
+                <li data-i18n="rm.m1.i2">Campos dinâmicos SEQ, REF, TOC e TikZ/PGFPlots SVG</li>
+                <li data-i18n="rm.m1.i3">Perfis Fiel 1:1, ABNT, IEEE, Corporativo e M13 Callouts</li>
+                <li data-i18n="rm.m1.i4">App Desktop Tauri v2, CLI <code>doctex</code> e validação OPC Tier 0</li>
+              </ul>
+            </article>
+
+            <article class="milestone done">
+              <div class="ms-head">
+                <span class="ms-ver">v0.1.1</span>
+                <span class="ms-status ok" data-i18n="rm.m2.status">Entregue</span>
+              </div>
+              <h3 data-i18n="rm.m2.title">Tudo-em-Um &amp; Polimento</h3>
+              <ul>
+                <li data-i18n="rm.m2.i1">Instalador Tudo-em-Um (Pandoc 3.15 + TinyTeX + 13 fontes CMU offline) (#59)</li>
+                <li data-i18n="rm.m2.i2">Botão “Relatar problema” e novos ícones oficiais no App Desktop (#34)</li>
+                <li data-i18n="rm.m2.i3">Guia passo a passo com vídeo, capturas reais e <code>exemplo-doctex.tex</code></li>
+              </ul>
+            </article>
+
+            <article class="milestone active">
+              <div class="ms-head">
+                <span class="ms-ver">v0.2.0</span>
+                <span class="ms-status now" data-i18n="rm.m3.status">Próxima</span>
+              </div>
+              <h3 data-i18n="rm.m3.title">Módulos Acadêmicos &amp; ABNT</h3>
+              <ul>
+                <li data-i18n="rm.m3.i1"><code>biblatex</code> / <code>biber</code> e citações <code>abntex2cite</code> (M22)</li>
+                <li data-i18n="rm.m3.i2">Subfiguras (<code>subcaption</code>), <code>abntex2</code> pré/pós-textual e Quadros</li>
+                <li data-i18n="rm.m3.i3">Algoritmos (<code>algorithm2e</code>), <code>siunitx</code>/<code>mhchem</code> e <code>listings</code>/<code>minted</code></li>
+              </ul>
+            </article>
+
+            <article class="milestone">
+              <div class="ms-head">
+                <span class="ms-ver">v0.3 → v1.0</span>
+                <span class="ms-status plan" data-i18n="rm.m4.status">Futuro</span>
+              </div>
+              <h3 data-i18n="rm.m4.title">Preview &amp; Distribuição Global</h3>
+              <ul>
+                <li data-i18n="rm.m4.i1">Pré-visualização lado a lado PDF × DOCX no Desktop (ADR 0004)</li>
+                <li data-i18n="rm.m4.i2">Glossários, Índice Remissivo (<code>XE</code>/<code>INDEX</code>) e revisões (<code>changes</code>)</li>
+                <li data-i18n="rm.m4.i3">Homebrew, Winget, crates.io, auto-updater e assinatura de código</li>
+              </ul>
+            </article>
+          </div>
+
+          <div class="issues-panel">
+            <div class="issues-header">
+              <div>
+                <h3 data-i18n="rm.boardTitle">Pegue uma Issue para desenvolver</h3>
+                <p id="issues-subtitle" class="issues-sub" data-i18n="rm.boardSub">
+                  Sincronizado em tempo real com o GitHub Issues — escolha uma tarefa disponível e comente para assumir.
+                </p>
+              </div>
+              <div class="issue-filters" id="issue-filters" role="group" aria-label="Filtrar issues">
+                <button type="button" class="ifilter active" data-filter="all" data-i18n="rm.fAll">Todas</button>
+                <button type="button" class="ifilter" data-filter="good first issue" data-i18n="rm.fGoodFirst">Good First Issue</button>
+                <button type="button" class="ifilter" data-filter="trilha:editorial" data-i18n="rm.fEditorial">Editorial</button>
+                <button type="button" class="ifilter" data-filter="trilha:tex-corpus" data-i18n="rm.fTex">TeX &amp; Corpus</button>
+                <button type="button" class="ifilter" data-filter="trilha:desktop" data-i18n="rm.fDesktop">Desktop</button>
+              </div>
+            </div>
+
+            <div id="issues-list" class="issues-grid"></div>
+
+            <div class="issues-footer">
+              <span data-i18n="rm.matrixHint">
+                Consulte a matriz completa de 38 módulos em
+                <a href="https://github.com/lsodias/DocTeX/blob/main/docs/ELEMENTS_MATRIX.md" target="_blank" rel="noopener noreferrer"><code>docs/ELEMENTS_MATRIX.md</code></a>
+                e o guia passo a passo em
+                <a href="https://github.com/lsodias/DocTeX/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer"><code>CONTRIBUTING.md</code></a>.
+              </span>
+              <a
+                class="btn secondary small"
+                href="https://github.com/lsodias/DocTeX/issues"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-i18n="rm.viewAll"
+              >
+                Ver todas no GitHub ↗
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMUNIDADE -->
+      <section id="community" class="section alt">
+        <div class="container">
+          <div class="section-head">
+            <span class="eyebrow" data-i18n="comm.eyebrow">Open-Source &amp; Comunidade</span>
+            <h2 data-i18n="comm.title">Ajude a construir o melhor compilador LaTeX → Word</h2>
+            <p data-i18n="comm.subtitle">
+              Testou com o seu artigo ou relatório real? Cada relato ajuda a evoluir a fidelidade do DocTeX.
+            </p>
+          </div>
+
+          <div class="comm-grid">
+            <a
+              class="comm-card"
+              href="https://github.com/lsodias/DocTeX/issues/new?template=fidelity-mismatch.yml"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <h3 data-i18n="c1.title">Relatar Divergência Visual</h3>
+              <p data-i18n="c1.desc">Envie o trecho <code>.tex</code> e um comparativo PDF × Word para corrigirmos a fidelidade.</p>
+              <span class="comm-link" data-i18n="c1.cta">Abrir formulário de fidelidade →</span>
+            </a>
+
+            <a
+              class="comm-card"
+              href="https://github.com/lsodias/DocTeX/issues/new?template=bug-report.yml"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <h3 data-i18n="c2.title">Reportar Bug</h3>
+              <p data-i18n="c2.desc">Erros de compilação, avisos no Word ou falhas na CLI e no App Desktop.</p>
+              <span class="comm-link" data-i18n="c2.cta">Abrir relato de bug →</span>
+            </a>
+
+            <a
+              class="comm-card"
+              href="https://github.com/lsodias/DocTeX/discussions"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <h3 data-i18n="c3.title">GitHub Discussions</h3>
+              <p data-i18n="c3.desc">Tire dúvidas, compartilhe templates ABNT/IEEE e proponha novos módulos LaTeX.</p>
+              <span class="comm-link" data-i18n="c3.cta">Participar das discussões →</span>
+            </a>
+
+            <a
+              class="comm-card"
+              href="https://github.com/lsodias/DocTeX/blob/main/CONTRIBUTING.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <h3 data-i18n="c4.title">Contribuir com Código</h3>
+              <p data-i18n="c4.desc">Arquitetura modular por elementos textuais (ADR 0003) em Rust + testes nos 3 SOs.</p>
+              <span class="comm-link" data-i18n="c4.cta">Ler guia de contribuição →</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/logo-mark.svg" alt="" width="28" height="28" />
+          <span><strong>DocTeX</strong> • <span data-i18n="footer.license">Software livre sob licença MIT</span></span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/lsodias/DocTeX" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/lsodias/DocTeX/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/lsodias/DocTeX/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.arch">Arquitetura</a>
+          <a href="https://github.com/lsodias/DocTeX/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.sec">Segurança</a>
+        </div>
+      </div>
+    </footer>
+
+    <div id="guide-lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="lightbox-caption">
+      <div class="lightbox-backdrop" data-lightbox-close></div>
+      <figure class="lightbox-dialog">
+        <button type="button" class="lightbox-close" data-lightbox-close aria-label="Fechar">×</button>
+        <img id="lightbox-img" src="" alt="" />
+        <figcaption id="lightbox-caption"></figcaption>
+      </figure>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

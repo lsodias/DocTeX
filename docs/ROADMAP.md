@@ -52,7 +52,7 @@ O projeto **DocTeX** está dividido em **3 fases incrementais**, atendendo tanto
 4. **Perfis de Estilo (`templates/`):**
    - Modo padrão fiel 1:1 ao PDF + templates prontos e testados: Padrão Acadêmico, ABNT, IEEE e Relatório Corporativo.
 5. **Gerenciador de TinyTeX (`core/tex-runner` + `scripts/`):**
-   - Instalação automática sob demanda do TinyTeX e auto-instalação de pacotes CTAN ausentes detectados no `.log`.
+   - [Instalação pessoal do TinyTeX com SHA-256](../scripts/README.md#tinytex-pessoal), diagnóstico da distribuição ativa e instalação opt-in de pacotes CTAN via `--install-missing-packages` para arquivos `.sty` e `.cls` ausentes no `.log`.
 
 ### Critério de Aceite da Fase 2
 - Inserir uma nova equação no meio do `.docx` no Word e executar **Selecionar Tudo + `F9`** atualiza corretamente toda a numeração e todas as referências cruzadas sem quebras.
