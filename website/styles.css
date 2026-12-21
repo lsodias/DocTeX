@@ -1391,6 +1391,72 @@ pre code {
   color: var(--accent);
 }
 
+.contrib-quickstart {
+  margin-top: 22px;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary) 6%, var(--bg)),
+    color-mix(in srgb, var(--accent) 8%, var(--bg))
+  );
+}
+
+.cq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.cq-head h4 {
+  margin: 4px 0 0;
+  font-size: 17px;
+}
+
+.cq-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cq-steps {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.cq-steps li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cq-steps strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.cq-steps span {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.cq-code pre {
+  font-size: 12.5px;
+}
+
 .issues-footer {
   margin-top: 20px;
   padding-top: 16px;
@@ -1485,6 +1551,7 @@ pre code {
   .guide-step,
   .roadmap-grid,
   .issues-grid,
+  .cq-steps,
   .comm-grid,
   .dl-grid {
     grid-template-columns: 1fr;

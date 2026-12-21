@@ -192,6 +192,23 @@ const STRINGS = {
     "rm.inProgress": "Atribuída",
     "rm.claim": "Ver e assumir Issue →",
     "rm.empty": "Nenhuma Issue aberta para este filtro no momento.",
+    "rm.qsEyebrow": "Comece em 3 minutos",
+    "rm.qsTitle": "Como escolher uma Issue e enviar seu Pull Request",
+    "rm.qsFork": "Fazer Fork no GitHub ↗",
+    "rm.qsGuide": "Guia completo (CONTRIBUTING.md)",
+    "rm.qs1Title": "1. Reserve a Issue",
+    "rm.qs1Desc":
+      'Escolha um card acima (<code>good first issue</code> para começar) e comente <em>“Quero assumir”</em>.',
+    "rm.qs2Title": "2. Faça o Fork e valide",
+    "rm.qs2Desc":
+      "Clone seu fork e rode <code>doctex doctor</code> + <code>cargo test</code> para validar o ambiente local.",
+    "rm.qs3Title": "3. Use o molde M13",
+    "rm.qs3Desc":
+      "Implemente em <code>elements/</code> + micro-fixture em <code>tests/elements/</code> seguindo o módulo M13.",
+    "rm.qs4Title": "4. Abra o Pull Request",
+    "rm.qs4Desc":
+      "Vincule com <code>Closes #N</code> e acompanhe a CI automática nos 3 SOs (Ubuntu, macOS, Windows).",
+    "rm.qsCopy": "Copiar comandos",
     "comm.title": "Ajude a construir o melhor compilador LaTeX → Word",
     "comm.subtitle":
       "Testou com o seu artigo ou relatório real? Cada relato ajuda a evoluir a fidelidade do DocTeX.",
@@ -409,6 +426,23 @@ const STRINGS = {
     "rm.inProgress": "Assigned",
     "rm.claim": "Inspect & claim Issue →",
     "rm.empty": "No open Issues match this filter right now.",
+    "rm.qsEyebrow": "Start in 3 minutes",
+    "rm.qsTitle": "How to pick an Issue and open your Pull Request",
+    "rm.qsFork": "Fork on GitHub ↗",
+    "rm.qsGuide": "Full guide (CONTRIBUTING.md)",
+    "rm.qs1Title": "1. Claim the Issue",
+    "rm.qs1Desc":
+      'Pick a card above (<code>good first issue</code> to start) and leave a quick comment to claim it.',
+    "rm.qs2Title": "2. Fork & verify",
+    "rm.qs2Desc":
+      "Clone your fork and run <code>doctex doctor</code> + <code>cargo test</code> to verify your setup.",
+    "rm.qs3Title": "3. Follow the M13 template",
+    "rm.qs3Desc":
+      "Implement under <code>elements/</code> + a micro-fixture in <code>tests/elements/</code> mirroring module M13.",
+    "rm.qs4Title": "4. Open your Pull Request",
+    "rm.qs4Desc":
+      "Reference <code>Closes #N</code> and watch the automated 3-OS CI (Ubuntu, macOS, Windows).",
+    "rm.qsCopy": "Copy commands",
     "comm.title": "Help build the best LaTeX → Word compiler",
     "comm.subtitle":
       "Tried it on your real paper or report? Every report directly improves DocTeX fidelity.",
@@ -718,6 +752,21 @@ function init() {
       copyBtn.textContent = dict["dl.copied"];
       setTimeout(() => {
         copyBtn.textContent = STRINGS[state.lang]["dl.copy"];
+      }, 1800);
+    } catch {
+      // Fallback silencioso
+    }
+  });
+
+  const copyContribBtn = document.getElementById("btn-copy-contrib");
+  copyContribBtn?.addEventListener("click", async () => {
+    const text = document.getElementById("contrib-snippet")?.textContent || "";
+    try {
+      await navigator.clipboard.writeText(text);
+      const dict = STRINGS[state.lang];
+      copyContribBtn.textContent = dict["dl.copied"];
+      setTimeout(() => {
+        copyContribBtn.textContent = STRINGS[state.lang]["rm.qsCopy"];
       }, 1800);
     } catch {
       // Fallback silencioso

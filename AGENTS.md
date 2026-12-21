@@ -31,6 +31,9 @@ que atuam no repositório open-source `lsodias/DocTeX`.
    Com árvore limpa e sem divergência na `main` local, execute `git switch main` e
    `git pull --ff-only origin main`. Em caso de conflito, investigue antes de prosseguir.
    **Nunca sobrescreva silenciosamente o trabalho de outro colaborador.**
+   *(Contribuidores externos trabalhando a partir de um **fork**: sincronize `main` a
+   partir de `upstream` (`https://github.com/lsodias/DocTeX.git`), publique a branch no
+   seu `origin` e abra o Pull Request contra `lsodias/DocTeX:main`.)*
 5. **Crie uma branch dedicada por tarefa:** nunca desenvolva diretamente na `main`.
    Use a convenção `<tipo>/<issue>-<slug>` (ou `<tipo>/<slug>` quando não houver issue):
    - Exemplos: `feat/12-xcolor-longtable`, `feat/14-opc-validator`, `fix/18-template-zip`,
