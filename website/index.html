@@ -813,6 +813,68 @@ doctex validate artigo.docx</code></pre>
 
             <div id="issues-list" class="issues-grid"></div>
 
+            <div class="contrib-quickstart">
+              <div class="cq-head">
+                <div>
+                  <span class="eyebrow" data-i18n="rm.qsEyebrow">Comece em 3 minutos</span>
+                  <h4 data-i18n="rm.qsTitle">Como escolher uma Issue e enviar seu Pull Request</h4>
+                </div>
+                <div class="cq-actions">
+                  <a
+                    class="btn primary small"
+                    href="https://github.com/lsodias/DocTeX/fork"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-i18n="rm.qsFork"
+                  >
+                    Fazer Fork no GitHub ↗
+                  </a>
+                  <a
+                    class="btn secondary small"
+                    href="https://github.com/lsodias/DocTeX/blob/main/CONTRIBUTING.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-i18n="rm.qsGuide"
+                  >
+                    Guia completo (CONTRIBUTING.md)
+                  </a>
+                </div>
+              </div>
+
+              <ol class="cq-steps">
+                <li>
+                  <strong data-i18n="rm.qs1Title">1. Reserve a Issue</strong>
+                  <span data-i18n="rm.qs1Desc">Escolha um card acima (<code>good first issue</code> para começar) e comente <em>“Quero assumir”</em>.</span>
+                </li>
+                <li>
+                  <strong data-i18n="rm.qs2Title">2. Faça o Fork e valide</strong>
+                  <span data-i18n="rm.qs2Desc">Clone seu fork e rode <code>doctex doctor</code> + <code>cargo test</code> para validar o ambiente local.</span>
+                </li>
+                <li>
+                  <strong data-i18n="rm.qs3Title">3. Use o molde M13</strong>
+                  <span data-i18n="rm.qs3Desc">Implemente em <code>elements/</code> + micro-fixture em <code>tests/elements/</code> seguindo o módulo M13.</span>
+                </li>
+                <li>
+                  <strong data-i18n="rm.qs4Title">4. Abra o Pull Request</strong>
+                  <span data-i18n="rm.qs4Desc">Vincule com <code>Closes #N</code> e acompanhe a CI automática nos 3 SOs (Ubuntu, macOS, Windows).</span>
+                </li>
+              </ol>
+
+              <div class="code-copy cq-code">
+                <pre id="contrib-snippet"><code># Fork + clone rápido (ou clone seu fork criado pelo botão acima)
+gh repo fork lsodias/DocTeX --clone && cd DocTeX
+git switch -c feat/40-m15-listings
+
+# Valide seu ambiente em 1 minuto
+cd core
+cargo run --locked --bin doctex -- doctor
+cargo test --workspace --locked --no-fail-fast</code></pre>
+                <button type="button" class="btn secondary small copy-btn" id="btn-copy-contrib" data-i18n="rm.qsCopy">
+                  Copiar comandos
+                </button>
+              </div>
+            </div>
+
             <div class="issues-footer">
               <span data-i18n="rm.matrixHint">
                 Consulte a matriz completa de 38 módulos em
